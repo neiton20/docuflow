@@ -33,6 +33,7 @@ Estas propuestas son razonables para el diseño, pero deben validarse:
 5. **IA desacoplada:** integrar Gemini inicialmente mediante un adaptador para poder cambiar de proveedor y mantener el flujo manual.
 6. **Procesamiento asíncrono:** extraer y procesar archivos fuera de las peticiones web cuando el volumen lo requiera.
 7. **Historial no destructivo:** conservar versiones y trazabilidad de cambios en datos y plantillas.
+8. **Motor DOCX basado en OOXML:** conservar el original y modificar una copia del paquete DOCX a nivel de XML, usando python-docx como apoyo y lxml para operaciones precisas. Esta estrategia está pendiente de aprobar una prueba de concepto antes de implementarse.
 
 ## Configuración de Gemini
 
@@ -50,10 +51,10 @@ Gemini será opcional: si no existe la variable o el proveedor no está disponib
 - ¿Se permite que una cuenta individual cree un espacio personal antes de pertenecer a un despacho?
 
 ### Plantillas DOCX
-- ¿La variable debe reemplazar visualmente el texto seleccionado o mantenerse como vínculo interno?
 - ¿Qué nivel de fidelidad es obligatorio para tablas, encabezados, pies, imágenes, saltos de sección, numeración y estilos?
 - ¿Se permitirá editar el documento generado dentro de DocuFlow o mediante Word/LibreOffice externo?
 - ¿Cómo se resolverán plantillas con controles, campos existentes o contenido complejo?
+- ¿Qué debe ocurrir cuando una plantilla cambie y una vinculación ya no pueda localizarse con certeza?
 
 ### Campos y formularios
 - ¿Las listas/opciones y los campos calculados entran en una versión posterior?
