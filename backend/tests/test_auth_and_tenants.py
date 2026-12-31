@@ -9,7 +9,7 @@ def register_account():
     response = client.post("/api/auth/register", json={
         "name": "Usuario de prueba",
         "organization_name": f"Organización {suffix}",
-        "email": f"{suffix}@example.test",
+        "email": f"{suffix}@example.com",
         "password": "clave-de-prueba-123"
     })
     assert response.status_code == 201
