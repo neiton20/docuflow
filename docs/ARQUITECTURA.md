@@ -186,15 +186,17 @@ Flujo lógico recomendado:
 
 El procesamiento pesado debe poder ejecutarse fuera del ciclo de petición HTTP. En el MVP puede comenzar con ejecución sencilla y controlada; la cola y los trabajadores independientes se incorporarán cuando la carga lo justifique.
 
-## 8. Generación de Word
+## 8. Motor de plantillas DOCX
 
-El motor de generación debe separar:
-- Definición de plantilla.
-- Mapeo entre campos y ubicaciones del documento.
-- Datos confirmados del expediente.
-- Renderizado del documento final.
+El riesgo técnico central es permitir selección de texto y generación sin destruir el formato del Word original.
 
-La preservación de formato es un riesgo técnico importante. Debe hacerse una prueba de concepto temprana con archivos DOCX reales que contengan estilos, tablas, encabezados, pies, imágenes y campos repetidos antes de comprometer el diseño del editor.
+La estrategia propuesta es conservar el DOCX original y modificar únicamente los nodos XML necesarios dentro de una copia del paquete. `python-docx` servirá como apoyo para inspección y utilidades; una capa controlada con OOXML/lxml gestionará las selecciones y reemplazos que requieran precisión. No se reconstruirá el documento completo desde cero.
+
+Cada vinculación deberá guardar una referencia estructural a la ubicación, rango de texto, contexto y versión de plantilla. Si el documento cambia y la ubicación ya no puede resolverse inequívocamente, se pedirá revisar la vinculación en lugar de sustituir una coincidencia aproximada.
+
+Esta estrategia es una decisión propuesta, no una garantía de compatibilidad total. Antes de implementar el editor se debe probar con párrafos, varios runs, tablas, encabezados, pies, imágenes, secciones y plantillas editadas. Los elementos complejos no soportados deben detectarse y advertirse, nunca eliminarse silenciosamente.
+
+La evaluación, los límites y los criterios de aprobación están en [Motor de plantillas DOCX](MOTOR_DOCX.md).
 
 ## 9. Despliegue
 
