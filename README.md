@@ -1,56 +1,134 @@
 # DocuFlow
 
-> Nombre provisional del producto. La marca y el dominio todavía no están confirmados.
+DocuFlow es una aplicación web para organizar clientes, expedientes y archivos de trabajo documental. El proyecto está en desarrollo: esta rama contiene una **primera base ejecutable**, no todavía todas las funciones avanzadas descritas en los documentos de producto.
 
-DocuFlow es una plataforma web de gestión y automatización documental. Su objetivo es ayudar a despachos y equipos a reutilizar información, completar documentos a partir de plantillas, detectar inconsistencias y generar entregables con menos trabajo manual.
+## Qué incluye esta primera versión
 
-## Primer contexto de uso
+- Registro e inicio de sesión.
+- Creación de un espacio de trabajo por cuenta.
+- Aislamiento de clientes, expedientes y archivos por organización en la API.
+- Alta y consulta de clientes.
+- Creación y listado de expedientes por cliente.
+- Carga y descarga autenticada de archivos PDF, DOCX, XLSX, JPG, PNG y TXT.
+- Persistencia local con SQLite por defecto.
+- Compatibilidad de conexión con MySQL mediante DATABASE_URL.
+- Interfaz React responsive.
+- La aplicación funciona sin configurar Gemini; la IA todavía no está integrada en el flujo.
 
-El primer público de trabajo será el de despachos contables: contadores que revisan o aprueban documentos y asistentes que preparan expedientes y documentación. El producto no debe quedar limitado al sector contable; ese entorno servirá para validar un motor documental reutilizable.
+## Requisitos previos
 
-## Flujo principal previsto
+- Python 3.11 o superior.
+- Node.js 20.19+ o 22.12+ y npm. Vite documenta esos mínimos para las versiones actuales. [Guía oficial de Vite](https://vite.dev/guide/).
 
-1. Crear o abrir un expediente de un cliente.
-2. Incorporar documentos y archivos de origen.
-3. Extraer datos con IA opcional o introducirlos manualmente.
-4. Revisar los datos, sus fuentes y las posibles contradicciones.
-5. Completar un formulario común.
-6. Validar la información.
-7. Generar uno o varios documentos Word desde plantillas.
-8. Revisar, descargar y decidir qué conservar en el expediente.
+## 1. Descargar el proyecto
 
-## Base tecnológica elegida para el MVP
+[Descargar DocuFlow — implementación MVP](https://github.com/neiton20/docuflow/archive/refs/heads/implementation/mvp-foundation.zip)
 
-- Frontend: React.
-- Backend: Python con FastAPI.
-- Base de datos: MySQL.
-- IA inicial: Gemini, integrada exclusivamente desde el backend.
-- Credencial de Gemini: variable de entorno `GEMINI_API_KEY`.
-- Aplicación web accesible desde varios dispositivos.
-- Almacenamiento en computadora o servidor propio del despacho.
+Descomprime el archivo en una carpeta de tu computadora.
 
-La clave real nunca debe guardarse en Git, en el frontend ni en archivos compartidos. Usa `backend/.env.example` como referencia y crea `backend/.env` localmente. Ese archivo está excluido del control de versiones.
+## 2. Configurar el backend (Windows PowerShell)
 
-## Filosofía de arquitectura
+Abre una terminal en la carpeta raíz de DocuFlow:
 
-El MVP será un **monolito modular**: una aplicación sencilla de desarrollar y desplegar, con límites claros entre módulos. No empezaremos con microservicios ni infraestructura compleja. Las tareas de extracción y generación tendrán interfaces que permitan ejecutarlas en trabajadores separados más adelante si el uso crece.
+~~~powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r backend/requirements.txt
+Copy-Item backend/.env.example backend/.env
+~~~
 
-La arquitectura debe permitir añadir progresivamente más formatos, proveedores de IA, automatizaciones, integraciones, roles y despliegues sin convertir todo en una reescritura.
+Si PowerShell bloquea la activación del entorno, ejecuta en esa terminal:
 
-## Documentación
+~~~powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+~~~
 
-- [Requisitos del MVP](docs/REQUISITOS_MVP.md)
-- [Arquitectura inicial](docs/ARQUITECTURA.md)
-- [Modelo de datos inicial](docs/MODELO_DATOS.md)
-- [Motor de plantillas DOCX](docs/MOTOR_DOCX.md)
-- [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
-- [Decisiones técnicas y pendientes](docs/DECISIONES_TECNICAS.md)
-- [Principios de UI/UX](docs/UI_UX.md)
+Abre backend/.env. Para comenzar puedes dejar SQLite, que no requiere instalar MySQL. Cambia SECRET_KEY por una cadena aleatoria larga. Deja GEMINI_API_KEY vacío si aún no vas a usar IA.
 
-## Estado del proyecto
+Inicia el backend desde la **raíz del repositorio**:
 
-**Fase actual: definición y diseño.** Este repositorio contiene documentación y configuración de ejemplo. Todavía no se ha iniciado la implementación funcional. Las propuestas marcadas como recomendación o pendiente no deben tratarse como decisiones aprobadas.
+~~~powershell
+uvicorn backend.main:app --reload
+~~~
 
-## Principio de alcance
+La API estará en http://127.0.0.1:8000 y su documentación interactiva en http://127.0.0.1:8000/docs.
 
-El MVP debe ser pequeño en alcance, pero completo en utilidad: un despacho debe poder usarlo en un flujo real con varios clientes y expedientes, aunque inicialmente automatice solo un conjunto limitado de tipos documentales.
+## 3. Configurar el frontend
+
+Abre una segunda terminal en la carpeta raíz del proyecto:
+
+~~~powershell
+cd frontend
+npm install
+npm run dev
+~~~
+
+Abre la dirección que muestre Vite, normalmente http://127.0.0.1:5173.
+
+## 4. Linux / macOS
+
+Desde la raíz del proyecto:
+
+~~~bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r backend/requirements.txt
+cp backend/.env.example backend/.env
+uvicorn backend.main:app --reload
+~~~
+
+En otra terminal:
+
+~~~bash
+cd frontend
+npm install
+npm run dev
+~~~
+
+## Base de datos
+
+La configuración inicial utiliza SQLite y crea las tablas al arrancar. El archivo local se guarda en backend/docuflow.db.
+
+Para MySQL, crea previamente una base de datos vacía llamada docuflow con codificación utf8mb4 y configura en backend/.env:
+
+~~~dotenv
+DATABASE_URL=mysql+pymysql://USUARIO:CONTRASENA@localhost:3306/docuflow?charset=utf8mb4
+~~~
+
+Si la contraseña contiene caracteres especiales, codifícala para URL. No compartas ni subas el archivo .env.
+
+## Comandos útiles
+
+Backend (con el entorno virtual activado y desde la raíz):
+
+~~~powershell
+uvicorn backend.main:app --reload
+pytest backend/tests
+~~~
+
+Frontend (desde frontend/):
+
+~~~powershell
+npm run dev
+npm run build
+npm run preview
+~~~
+
+## Estado y límites conocidos
+
+Esta entrega es una base funcional para empezar a probar el flujo de trabajo. Todavía no implementa:
+
+- Editor visual de plantillas con selección de texto.
+- Motor de reemplazo DOCX listo para documentos reales complejos.
+- Formularios dinámicos y campos reutilizables.
+- Extracción OCR/Gemini, revisión de fuentes o detección de contradicciones.
+- Generación de documentos desde plantillas ni exportación ZIP.
+- Administración de usuarios/roles, invitaciones, recuperación de contraseña y auditoría completa.
+- Migraciones de base de datos (el esquema actual se crea automáticamente para desarrollo).
+
+La autenticación y el aislamiento básico están implementados, pero esta versión **no debe exponerse a Internet ni usarse con documentos confidenciales de clientes en producción**. Antes de producción hacen falta, entre otras cosas, migraciones, endurecimiento de sesiones y límites de acceso, política de copias de seguridad, validación del contenido real de archivos, pruebas de seguridad y revisión del motor DOCX.
+
+Consulta docs/PLAN_DESARROLLO.md para la evolución prevista.
