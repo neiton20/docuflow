@@ -14,12 +14,12 @@ La estrategia será comenzar con un monolito modular sencillo. Se separarán pro
 - Definir entidades y relaciones principales.
 - Definir roles y permisos iniciales.
 - Acordar política de almacenamiento y despliegue propio.
-- Probar técnicamente la edición y generación de DOCX conservando formato.
+- Ejecutar la prueba de concepto del motor DOCX definida en [Motor de plantillas DOCX](MOTOR_DOCX.md).
 - Probar lectura de XLSX y extracción de texto/imagen en los formatos de entrada elegidos.
 - Resolver si PDF entra en el primer alcance.
 - Definir el contrato de entrada/salida del adaptador de IA y el manejo de secretos.
 
-**Salida:** decisiones técnicas documentadas y riesgos críticos conocidos.
+**Salida:** decisiones técnicas documentadas y riesgos críticos conocidos. No iniciar el editor de plantillas completo antes de aprobar la prueba DOCX.
 
 ## Etapa 1 — Fundamentos
 
@@ -62,7 +62,7 @@ La estrategia será comenzar con un monolito modular sencillo. Se separarán pro
 - Reutilizar campos en posiciones y documentos.
 - Guardar y versionar la configuración de la plantilla.
 
-**Salida:** una plantilla puede configurarse sin perder innecesariamente su formato.
+**Salida:** una plantilla puede configurarse sin perder innecesariamente su formato y con vinculaciones verificadas.
 
 ## Etapa 5 — Formularios y datos
 
