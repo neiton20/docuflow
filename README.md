@@ -106,7 +106,7 @@ Backend (con el entorno virtual activado y desde la raíz):
 
 ~~~powershell
 uvicorn backend.main:app --reload
-pytest backend/tests
+python -m pytest backend/tests
 ~~~
 
 Frontend (desde frontend/):
