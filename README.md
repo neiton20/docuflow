@@ -34,7 +34,7 @@ Abre una terminal en la carpeta raíz de DocuFlow:
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-pip install -r backend/requirements.txt
+pip install -r requirements.txt
 Copy-Item backend/.env.example backend/.env
 ~~~
 
@@ -75,7 +75,7 @@ Desde la raíz del proyecto:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -r backend/requirements.txt
+pip install -r requirements.txt
 cp backend/.env.example backend/.env
 uvicorn backend.main:app --reload
 ~~~
