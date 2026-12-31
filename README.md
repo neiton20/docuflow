@@ -41,6 +41,7 @@ La arquitectura debe permitir añadir progresivamente más formatos, proveedores
 
 - [Requisitos del MVP](docs/REQUISITOS_MVP.md)
 - [Arquitectura inicial](docs/ARQUITECTURA.md)
+- [Modelo de datos inicial](docs/MODELO_DATOS.md)
 - [Plan de desarrollo](docs/PLAN_DESARROLLO.md)
 - [Decisiones técnicas y pendientes](docs/DECISIONES_TECNICAS.md)
 - [Principios de UI/UX](docs/UI_UX.md)
