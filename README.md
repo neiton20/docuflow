@@ -31,7 +31,7 @@ Descomprime el archivo en una carpeta de tu computadora.
 Abre una terminal en la carpeta raíz de DocuFlow:
 
 ~~~powershell
-py -3.11 -m venv .venv
+py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements.txt
