@@ -24,10 +24,18 @@ El primer público de trabajo será el de despachos contables: contadores que re
 - Frontend: React.
 - Backend: Python con FastAPI.
 - Base de datos: MySQL.
+- IA inicial: Gemini, integrada exclusivamente desde el backend.
+- Credencial de Gemini: variable de entorno `GEMINI_API_KEY`.
 - Aplicación web accesible desde varios dispositivos.
 - Almacenamiento en computadora o servidor propio del despacho.
 
-Estas decisiones son el punto de partida, no una especificación cerrada de despliegue.
+La clave real nunca debe guardarse en Git, en el frontend ni en archivos compartidos. Usa `backend/.env.example` como referencia y crea `backend/.env` localmente. Ese archivo está excluido del control de versiones.
+
+## Filosofía de arquitectura
+
+El MVP será un **monolito modular**: una aplicación sencilla de desarrollar y desplegar, con límites claros entre módulos. No empezaremos con microservicios ni infraestructura compleja. Las tareas de extracción y generación tendrán interfaces que permitan ejecutarlas en trabajadores separados más adelante si el uso crece.
+
+La arquitectura debe permitir añadir progresivamente más formatos, proveedores de IA, automatizaciones, integraciones, roles y despliegues sin convertir todo en una reescritura.
 
 ## Documentación
 
@@ -39,7 +47,7 @@ Estas decisiones son el punto de partida, no una especificación cerrada de desp
 
 ## Estado del proyecto
 
-**Fase actual: definición y diseño.** Este repositorio comienza como documentación. No se ha iniciado la implementación ni se deben tratar las propuestas técnicas como decisiones aprobadas si están marcadas como recomendación o pendiente.
+**Fase actual: definición y diseño.** Este repositorio contiene documentación y configuración de ejemplo. Todavía no se ha iniciado la implementación funcional. Las propuestas marcadas como recomendación o pendiente no deben tratarse como decisiones aprobadas.
 
 ## Principio de alcance
 
