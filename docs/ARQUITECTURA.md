@@ -11,6 +11,7 @@
 5. Separar la lógica documental del proveedor de IA y del mecanismo de almacenamiento.
 6. Validar permisos en el backend en cada operación.
 7. Evitar complejidad prematura: construir un monolito modular antes de considerar microservicios.
+8. Diseñar puntos de extensión claros para que el crecimiento no obligue a reescribir el núcleo.
 
 ## 2. Vista general
 
@@ -38,10 +39,11 @@ API FastAPI
    |
    +---- Almacenamiento de archivos
    |
-   +---- Adaptador de IA (opcional)
+   +---- Adaptadores externos
+           Gemini (IA inicial, opcional)
 ```
 
-La API y el procesamiento de archivos pueden ejecutarse inicialmente en un mismo servidor. Las tareas pesadas podrán separarse en procesos de trabajo cuando el volumen lo justifique.
+La API y el procesamiento pueden ejecutarse inicialmente en un mismo servidor. Las tareas pesadas tendrán una interfaz de ejecución que permita moverlas a un trabajador independiente cuando el volumen lo justifique. No se desplegarán microservicios en el MVP.
 
 ## 3. Modelo conceptual
 
@@ -103,6 +105,7 @@ docuflow/
 │       │   ├── validaciones/
 │       │   └── generacion/
 │       ├── integrations/
+│       │   └── gemini/
 │       └── shared/
 ├── database/
 ├── storage/
@@ -112,7 +115,7 @@ docuflow/
 └── docs/
 ```
 
-La estructura es orientativa. Se ajustará cuando se definan las entidades, dependencias y límites reales de cada módulo.
+La estructura es orientativa. Se ajustará cuando se definan las entidades, dependencias y límites reales de cada módulo. No es necesario crear todos los directorios vacíos desde el primer commit.
 
 ## 5. Responsabilidades
 
@@ -123,6 +126,7 @@ La estructura es orientativa. Se ajustará cuando se definan las entidades, depe
 - Editor/configurador de plantillas.
 - Formularios y revisión de validaciones.
 - Vista previa y descarga de resultados.
+- Nunca contiene credenciales de Gemini ni llama directamente a la API de IA.
 
 ### Backend
 - Autenticación y autorización.
@@ -132,6 +136,7 @@ La estructura es orientativa. Se ajustará cuando se definan las entidades, depe
 - Orquestación de extracción y revisión.
 - Validaciones y generación documental.
 - Historial y auditoría.
+- Acceso a proveedores externos mediante adaptadores del lado del servidor.
 
 ### MySQL
 Almacena entidades, relaciones, permisos, definiciones de campos, valores estructurados, estados de procesamiento y metadatos de archivos. No se recomienda guardar grandes binarios directamente en tablas como estrategia inicial.
@@ -139,8 +144,21 @@ Almacena entidades, relaciones, permisos, definiciones de campos, valores estruc
 ### Almacenamiento
 Los archivos se guardan en una ubicación controlada por el servidor del despacho. La base de datos conserva metadatos y referencias internas, no rutas arbitrarias proporcionadas por el navegador.
 
-### IA
-Un adaptador desacoplado recibe únicamente los archivos y datos autorizados. Devuelve resultados estructurados con referencias a la fuente y, cuando sea posible, indicadores de confianza. La revisión humana decide qué valores pasan a ser datos aceptados del expediente.
+### IA y Gemini
+
+Gemini será el primer proveedor de IA, pero no debe quedar acoplado a la lógica de expedientes o documentos.
+
+- La integración vive en el backend, dentro de un adaptador propio.
+- La credencial se lee desde la variable de entorno `GEMINI_API_KEY`.
+- El archivo local `backend/.env` no se versiona.
+- El repositorio contiene únicamente `backend/.env.example`, sin secretos.
+- El frontend nunca recibe la clave.
+- La capa de extracción define el formato de entrada y salida que espera DocuFlow; el adaptador traduce ese contrato a la API de Gemini.
+- Si más adelante se cambia de modelo o proveedor, se sustituye el adaptador sin rehacer formularios, expedientes ni validaciones.
+- La IA propone valores y referencias de origen; las reglas del backend y la revisión humana determinan qué datos quedan confirmados.
+- Si Gemini no está configurado o falla, el flujo manual sigue disponible.
+
+La clave debe tratarse como contraseña: no subirla a GitHub, no incluirla en logs y limitar su uso al servidor.
 
 ## 6. Seguridad multi-tenant
 
@@ -166,7 +184,7 @@ Flujo lógico recomendado:
 8. Persistir los valores confirmados.
 9. Usar esos valores para generar documentos.
 
-El procesamiento pesado debe poder ejecutarse fuera del ciclo de petición HTTP. La tecnología concreta de cola y trabajador queda pendiente.
+El procesamiento pesado debe poder ejecutarse fuera del ciclo de petición HTTP. En el MVP puede comenzar con ejecución sencilla y controlada; la cola y los trabajadores independientes se incorporarán cuando la carga lo justifique.
 
 ## 8. Generación de Word
 
@@ -183,3 +201,11 @@ La preservación de formato es un riesgo técnico importante. Debe hacerse una p
 El objetivo inicial es una aplicación web alojada en una computadora o servidor propio del despacho y accesible desde varios dispositivos. Esto requiere definir cómo se ofrece acceso seguro en la red local o desde fuera de ella.
 
 No se ha elegido todavía sistema operativo de servidor, proxy, dominio, certificados, estrategia de actualización, copias de seguridad ni mecanismo de acceso remoto.
+
+## 10. Configuración y secretos
+
+- Las variables de entorno se cargan en el backend.
+- `GEMINI_API_KEY` es opcional para permitir el modo manual.
+- Las credenciales de base de datos y otros secretos también se configurarán por entorno, nunca en el repositorio.
+- Los valores de ejemplo deben ser ficticios y no funcionales.
+- En producción, los secretos se configuran en el entorno del servidor o en un gestor de secretos; no se distribuyen en el frontend ni en imágenes públicas.
