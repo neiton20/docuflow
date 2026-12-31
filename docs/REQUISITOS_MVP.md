@@ -84,11 +84,15 @@ Esta estructura evita mezclar clientes con expedientes y permite que un mismo cl
 - Permitir corrección manual.
 - Detectar contradicciones entre fuentes.
 
+**Confirmado**
+- Gemini será el proveedor inicial de IA.
+- La credencial se configurará en el backend mediante la variable de entorno `GEMINI_API_KEY`; nunca se expondrá al frontend ni se incluirá en Git.
+
 **Pendiente**
-- Formatos y límites concretos por tipo de archivo.
-- Proveedor y modelo de IA.
+- Modelo de Gemini y límites concretos por tipo de archivo.
 - Política de confianza, revisión y tratamiento de resultados ambiguos.
 - Configuración del consentimiento y de qué contenido puede enviarse a servicios externos.
+- Límites de uso y presupuesto para controlar el consumo.
 
 La IA propone datos; no debe aprobarlos ni generar documentos finales sin la revisión humana prevista.
 
