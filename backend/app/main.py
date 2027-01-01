@@ -9,6 +9,7 @@ from backend.modulos.plantillas import models as plantillas_models
 from backend.modulos.plantillas.router import router as plantillas_router
 from backend.modulos.catalogo import models as catalogo_models
 from backend.modulos.catalogo.router import router as catalogo_router
+from backend.modulos.escaneo.router import router as escaneo_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -30,6 +31,7 @@ app.include_router(cases.router, prefix="/api")
 app.include_router(files.router, prefix="/api")
 app.include_router(plantillas_router, prefix="/api")
 app.include_router(catalogo_router, prefix="/api")
+app.include_router(escaneo_router, prefix="/api")
 
 
 @app.get("/api/health")

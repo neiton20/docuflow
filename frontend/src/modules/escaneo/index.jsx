@@ -17,6 +17,7 @@ import {
   loadPackMeta,
 } from "../shared/storage";
 import { downloadBlob, fillDocx } from "../shared/docxFill";
+import EscanearDocumentos from "./components/EscanearDocumentos";
 
 function repairTables(root) {
   root.querySelectorAll("table").forEach((table) => {
@@ -179,6 +180,17 @@ export default function EscaneoModule({ active }) {
 
   function updateValue(fieldId, value) {
     setValues((current) => ({ ...current, [fieldId]: value }));
+  }
+
+  function applyScanned(found) {
+    setValues((current) => {
+      const next = { ...current };
+      for (const [fieldId, value] of Object.entries(found || {})) {
+        if (fieldId in next) next[fieldId] = value;
+      }
+      return next;
+    });
+    setError("");
   }
 
   function validateForm() {
@@ -405,6 +417,8 @@ export default function EscaneoModule({ active }) {
                 <h2>Datos a completar</h2>
                 <p>Los campos obligatorios están marcados con asterisco. Un mismo valor se reutiliza en todos los documentos que lo usen.</p>
               </div>
+
+              <EscanearDocumentos fields={formFields} disabled={!formFields.length} onFilled={applyScanned} />
 
               {formFields.length === 0 ? (
                 <div className="fields-empty">Esta plantilla no tiene campos configurados.</div>
