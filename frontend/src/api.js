@@ -21,9 +21,12 @@ export async function api(path, options = {}) {
   return data;
 }
 
-export async function upload(path, file) {
+export async function upload(path, file, fields = {}) {
   const form = new FormData();
   form.append("file", file);
+  Object.entries(fields).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") form.append(key, value);
+  });
   const headers = {};
   if (getToken()) headers.Authorization = `Bearer ${getToken()}`;
   const response = await fetch(`${API_URL}${path}`, { method: "POST", headers, body: form });

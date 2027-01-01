@@ -6,6 +6,7 @@ import {
   Sparkles, UploadCloud, Users, X
 } from "lucide-react";
 import { api, download, getToken, setToken, upload } from "./api";
+import PlantillasPage from "./modules/plantillas";
 
 const initials = (name = "") => name.split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
 
@@ -128,7 +129,7 @@ function AppShell({ user, onLogout }) {
         <button className={section === "overview" ? "active" : ""} onClick={() => {setSection("overview"); setSelectedCase(null);}}><LayoutDashboard size={17}/>Resumen</button>
         <button className={section === "clients" ? "active" : ""} onClick={() => {setSection("clients"); setSelectedCase(null);}}><Users size={17}/>Clientes<span className="nav-count">{clients.length}</span></button>
         <button className={section === "cases" ? "active" : ""} onClick={() => {setSection("cases"); setSelectedCase(null);}}><FolderOpen size={17}/>Expedientes<span className="nav-count">{cases.length}</span></button>
-        <button className="disabled-nav" title="Disponible en una siguiente etapa"><Files size={17}/>Plantillas<small>Próximamente</small></button>
+        <button className={section === "templates" ? "active" : ""} onClick={() => {setSection("templates"); setSelectedCase(null);}}><Files size={17}/>Plantillas</button>
       </nav>
       <div className="sidebar-bottom">
         <div className="help-card"><div className="help-icon"><CircleHelp size={17}/></div><b>¿Necesitas ayuda?</b><p>Estamos construyendo una forma más sencilla de trabajar con documentos.</p></div>
@@ -138,7 +139,7 @@ function AppShell({ user, onLogout }) {
 
     <main className="main-area">
       <header className="topbar">
-        <div className="breadcrumbs"><span>DocuFlow</span><span>/</span><b>{section === "overview" ? "Resumen" : section === "clients" ? "Clientes" : "Expedientes"}</b></div>
+        <div className="breadcrumbs"><span>DocuFlow</span><span>/</span><b>{section === "overview" ? "Resumen" : section === "clients" ? "Clientes" : section === "templates" ? "Plantillas" : "Expedientes"}</b></div>
         <div className="top-actions"><span className="status-pill"><i/> Sistema operativo</span><button className="icon-button" aria-label="Notificaciones"><Bell size={18}/></button><span className="top-avatar">{initials(user.name)}</span></div>
       </header>
 
@@ -152,7 +153,7 @@ function AppShell({ user, onLogout }) {
             <div className="card-heading"><div><h3>Documentos del expediente</h3><p>Los archivos originales se guardan en el almacenamiento local del servidor.</p></div><span className="subtle-count">{files.length} archivos</span></div>
             {files.length ? <div className="file-list">{files.map(file => <div className="file-row" key={file.id}><span className="file-icon"><Files size={18}/></span><span className="file-meta"><b>{file.name}</b><small>{(file.size / 1024).toFixed(1)} KB · {new Date(file.created_at).toLocaleDateString()}</small></span><button className="icon-button" onClick={() => download(`/files/${file.id}/download`, file.name).catch(err => setError(err.message))} aria-label="Descargar archivo"><ArrowDownToLine size={17}/></button></div>)}</div> : <div className="empty-state"><div className="empty-icon"><UploadCloud size={24}/></div><b>Aún no hay documentos</b><p>Incorpora un archivo para comenzar a reunir la información de este expediente.</p><label className="button button-secondary upload-button">Seleccionar archivo<input type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png,.txt" onChange={handleUpload}/></label></div>}
           </div>
-        </section> : section === "overview" ? <section>
+        </section> : section === "templates" ? <PlantillasPage /> : section === "overview" ? <section>
           <div className="welcome-row"><div><span className="eyebrow">TU ESPACIO DE TRABAJO</span><h1>Hola, {user.name.split(" ")[0]} <span className="wave">✳</span></h1><p>Esto es lo que está pasando en tu espacio hoy.</p></div><button className="button button-primary" onClick={() => setShowCaseForm(true)}><Plus size={17}/> Nuevo expediente</button></div>
           <div className="metric-grid">
             <div className="metric-card"><div className="metric-top"><span>Clientes registrados</span><span className="metric-icon violet"><Users size={18}/></span></div><strong>{clients.length}</strong><small>En tu espacio de trabajo</small></div>

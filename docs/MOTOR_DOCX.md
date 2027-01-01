@@ -1,6 +1,6 @@
 # Motor de plantillas DOCX
 
-**Estado:** decisión técnica propuesta; pendiente de prueba de concepto antes de adoptarla como implementación definitiva.
+**Estado:** primera implementación funcional limitada. El módulo permite seleccionar y reemplazar texto en párrafos del cuerpo y en celdas de tablas. La cobertura avanzada de Word sigue pendiente.
 
 ## 1. Objetivo
 
@@ -35,7 +35,7 @@ La modificación del XML se encapsulará en un módulo propio. Los demás módul
 
 DOCX es un paquete basado en XML. Trabajar directamente sobre las partes XML permite conservar los recursos y componentes no afectados, y controlar exactamente qué texto se modifica. A cambio, exige implementar y probar cuidadosamente los casos de Word; no equivale a soportar automáticamente todas las funciones de Office.
 
-**Elección inicial:** python-docx para inspección y utilidades, y una capa OOXML controlada con lxml para localizar y reemplazar los fragmentos seleccionados. No añadir una dependencia de plantillas adicional hasta que una prueba demuestre su necesidad.
+**Elección aplicada:** python-docx para abrir, inspeccionar y guardar el paquete, con acceso controlado a los nodos OOXML de texto para mapear y sustituir rangos. No se usa un motor de plantillas que obligue al usuario a escribir etiquetas Jinja. La implementación actual está en `backend/modulos/plantillas/services.py`.
 
 ## 4. Cómo se representará una selección
 
@@ -71,9 +71,9 @@ Cuando una selección atraviese varios estilos, el valor generado no puede conse
 
 El marcador interno no tiene que mostrarse al usuario como sintaxis técnica. La interfaz puede mostrar una etiqueta visual de campo mientras la plantilla conserva una vinculación estructurada.
 
-## 6. Alcance inicial de la prueba de concepto
+## 6. Alcance inicial implementado y prueba de concepto
 
-La prueba debe utilizar documentos creados en Word o LibreOffice y comprobar:
+La implementación actual ya cubre párrafos simples, selección que atraviesa varios runs y texto en celdas de tablas. La ampliación debe utilizar documentos creados en Word o LibreOffice y comprobar:
 
 - Texto normal dentro de un párrafo.
 - Selección que atraviesa varios *runs* con estilos distintos.
@@ -126,7 +126,7 @@ La prueba se considera satisfactoria si:
 7. Los documentos con características no soportadas se rechazan o advierten de forma segura.
 8. Se generan pruebas automatizadas para cada caso soportado.
 
-No se debe comenzar el editor visual completo ni fijar el esquema definitivo de vinculaciones hasta completar esta prueba.
+El editor disponible es una vista de lectura de bloques, no un editor visual paginado que reproduzca fielmente Word. No se debe declarar compatibilidad con un componente avanzado hasta contar con pruebas específicas.
 
 ## 10. Referencias técnicas
 
@@ -134,3 +134,10 @@ No se debe comenzar el editor visual completo ni fijar el esquema definitivo de 
 - [Documentación oficial de python-docx: texto, párrafos y runs](https://python-docx.readthedocs.io/en/stable/user/text.html)
 - [Documentación oficial de python-docx: encabezados y pies](https://python-docx.readthedocs.io/en/latest/user/hdrftr.html)
 - [Documentación de docxtpl](https://docxtpl.readthedocs.io/en/stable/)
+
+
+## 11. Implementación actual
+
+El flujo inicial está disponible desde la sección Plantillas del frontend y utiliza los endpoints definidos en `docs/IMPLEMENTACION_PLANTILLAS.md`. El backend verifica que el texto y rango guardados sigan coincidiendo con el DOCX original antes de generar. Las selecciones solapadas se rechazan. Cada documento generado se guarda como una copia independiente y se registra su envío.
+
+La cobertura es intencionalmente limitada: no hay soporte general para selecciones que atraviesen párrafos, encabezados, pies, cuadros de texto o formas; tampoco para valores multilínea. Los documentos que incluyan estructuras no compatibles deben revisarse antes de usar el motor.
