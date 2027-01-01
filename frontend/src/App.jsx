@@ -1,8 +1,9 @@
 import { useCallback, useState } from "react";
-import { FileText, FolderOpen } from "lucide-react";
+import { FileText, FolderOpen, ScanLine } from "lucide-react";
 import DocumentoModule from "./modules/documento";
 import CatalogoModule from "./modules/catalogo";
-import { loadFields, loadTypes } from "./modules/shared/storage";
+import EscaneoModule from "./modules/escaneo";
+import { loadFields, loadPackMeta, loadTypes } from "./modules/shared/storage";
 
 /**
  * Shell de la aplicación.
@@ -12,9 +13,14 @@ export default function App() {
   const [module, setModule] = useState("plantillas");
   const [types, setTypes] = useState(loadTypes);
   const [fields, setFields] = useState(loadFields);
+  const [packCount, setPackCount] = useState(() => loadPackMeta().length);
   const [pageInfo, setPageInfo] = useState(null);
 
   const onPageInfo = useCallback((info) => setPageInfo(info), []);
+
+  function handlePackSaved() {
+    setPackCount(loadPackMeta().length);
+  }
 
   return (
     <div className="shell">
@@ -45,6 +51,17 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={module === "escaneo" ? "nav active" : "nav"}
+            onClick={() => {
+              setPackCount(loadPackMeta().length);
+              setModule("escaneo");
+            }}
+          >
+            <ScanLine size={16} /> Escaneo y Llenado
+            <span className="nav-count">{packCount}</span>
+          </button>
+          <button
+            type="button"
             className={module === "catalogo" ? "nav active" : "nav"}
             onClick={() => setModule("catalogo")}
           >
@@ -59,7 +76,10 @@ export default function App() {
             fields={fields}
             active={module === "plantillas"}
             onPageInfo={onPageInfo}
+            onPackSaved={handlePackSaved}
           />
+
+          {module === "escaneo" && <EscaneoModule active />}
 
           {module === "catalogo" && (
             <CatalogoModule types={types} setTypes={setTypes} fields={fields} setFields={setFields} />
