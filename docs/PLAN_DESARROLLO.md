@@ -1,6 +1,6 @@
 # Plan de desarrollo
 
-**Estado:** secuencia propuesta. Las etapas se validan con pruebas antes de ampliar el alcance.
+**Estado:** plan evolutivo. La primera versión de importación, vinculación básica de campos, formularios dinámicos y generación DOCX se implementa en `backend/modulos/plantillas` y `frontend/src/modules/plantillas`. El alcance y sus límites están descritos en [Implementación de plantillas](IMPLEMENTACION_PLANTILLAS.md).
 
 ## Regla de trabajo
 
@@ -14,12 +14,12 @@ La estrategia será comenzar con un monolito modular sencillo. Se separarán pro
 - Definir entidades y relaciones principales.
 - Definir roles y permisos iniciales.
 - Acordar política de almacenamiento y despliegue propio.
-- Ejecutar la prueba de concepto del motor DOCX definida en [Motor de plantillas DOCX](MOTOR_DOCX.md).
+- Mantener y ampliar las pruebas del motor DOCX descrito en [Motor de plantillas DOCX](MOTOR_DOCX.md).
 - Probar lectura de XLSX y extracción de texto/imagen en los formatos de entrada elegidos.
 - Resolver si PDF entra en el primer alcance.
 - Definir el contrato de entrada/salida del adaptador de IA y el manejo de secretos.
 
-**Salida:** decisiones técnicas documentadas y riesgos críticos conocidos. No iniciar el editor de plantillas completo antes de aprobar la prueba DOCX.
+**Salida:** decisiones técnicas documentadas y riesgos críticos conocidos. La primera prueba de concepto se ha convertido en un flujo inicial limitado; todavía requiere pruebas con documentos reales variados.
 
 ## Etapa 1 — Fundamentos
 
@@ -53,26 +53,28 @@ La estrategia será comenzar con un monolito modular sencillo. Se separarán pro
 
 **Salida:** los archivos de un expediente están organizados y protegidos.
 
-## Etapa 4 — Plantillas y campos
+## Etapa 4 — Plantillas y campos (primera versión implementada)
 
 - Importar una plantilla DOCX.
 - Visualizarla y explorar su estructura.
 - Seleccionar fragmentos y asignarlos a campos mediante panel lateral.
 - Definir campos de texto, números/moneda, fechas y adjuntos.
-- Reutilizar campos en posiciones y documentos.
-- Guardar y versionar la configuración de la plantilla.
+- Guardar la definición de campos y su referencia exacta dentro del DOCX original.
+- Detectar selecciones solapadas o que ya no coinciden con el documento.
+- Conservar el original y generar una copia completada.
 
-**Salida:** una plantilla puede configurarse sin perder innecesariamente su formato y con vinculaciones verificadas.
+**Estado:** importación, lectura de párrafos/celdas, creación/eliminación de campos y generación básica implementadas. Pendiente: versionado, campos repetidos, encabezados/pies, vista fiel a páginas y soporte de elementos Word avanzados.
 
-## Etapa 5 — Formularios y datos
+## Etapa 5 — Formularios y datos (versión inicial implementada)
 
-- Construir formularios únicos y por secciones.
-- Permitir captura manual.
-- Vincular datos con campos del expediente.
+- Generar un formulario básico a partir de los campos de una plantilla.
+- Permitir captura manual y validación de campos obligatorios.
+- Guardar cada envío y el documento DOCX generado.
+- Vincular datos de formularios con los campos y expedientes.
 - Mostrar datos existentes y permitir correcciones controladas.
 - Mantener relación entre dato y fuente cuando exista.
 
-**Salida:** un expediente contiene datos estructurados revisables.
+**Estado:** el formulario dinámico inicial y el registro de envíos están implementados por plantilla. Pendiente: borradores, formularios por secciones, reutilización de datos por expediente y trazabilidad de fuente.
 
 ## Etapa 6 — Extracción asistida y validaciones
 
@@ -87,16 +89,14 @@ La estrategia será comenzar con un monolito modular sencillo. Se separarán pro
 
 **Salida:** los datos pueden obtenerse manualmente o con asistencia, y siempre revisarse.
 
-## Etapa 7 — Generación documental
+## Etapa 7 — Generación documental (primera versión implementada)
 
-- Mapear campos a plantillas.
-- Generar DOCX editables.
-- Soportar varios documentos desde un mismo expediente.
-- Implementar vista previa y revisión.
-- Descargar documentos individualmente y en ZIP.
-- Probar fidelidad con plantillas reales variadas.
+- Sustituir fragmentos vinculados y descargar DOCX.
+- Mantener historial básico de documentos generados.
+- Ampliar la fidelidad y cobertura del motor con documentos reales.
+- Añadir múltiples documentos por expediente, vista previa y descargas ZIP.
 
-**Salida:** el despacho completa un flujo documental de principio a fin.
+**Estado:** generación individual básica implementada; las mejoras de fidelidad, volumen y lote siguen pendientes.
 
 ## Etapa 8 — Endurecimiento y piloto
 

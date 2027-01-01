@@ -1,6 +1,6 @@
 # DocuFlow
 
-DocuFlow es una aplicación web para organizar clientes, expedientes y archivos de trabajo documental. El proyecto está en desarrollo: esta rama contiene una **primera base ejecutable**, no todavía todas las funciones avanzadas descritas en los documentos de producto.
+DocuFlow es una aplicación web para organizar clientes, expedientes, archivos y plantillas documentales. Esta versión incorpora el primer flujo funcional de plantillas DOCX: importar un Word, seleccionar fragmentos de texto, convertirlos en campos, generar un formulario y descargar una copia completada. Sigue siendo una versión temprana y no debe considerarse lista para producción.
 
 ## Qué incluye esta primera versión
 
@@ -10,6 +10,10 @@ DocuFlow es una aplicación web para organizar clientes, expedientes y archivos 
 - Alta y consulta de clientes.
 - Creación y listado de expedientes por cliente.
 - Carga y descarga autenticada de archivos PDF, DOCX, XLSX, JPG, PNG y TXT.
+- Importación y biblioteca de plantillas Word DOCX por organización.
+- Selección de texto de párrafos y celdas de tablas para definir campos.
+- Formularios dinámicos generados a partir de los campos de una plantilla.
+- Generación de copias DOCX con los fragmentos vinculados reemplazados y un historial básico.
 - Persistencia local con SQLite por defecto.
 - Compatibilidad de conexión con MySQL mediante DATABASE_URL.
 - Interfaz React responsive.
@@ -90,7 +94,7 @@ npm run dev
 
 ## Base de datos
 
-La configuración inicial utiliza SQLite y crea las tablas al arrancar. El archivo local se guarda en backend/docuflow.db.
+La configuración inicial utiliza SQLite y crea las tablas al arrancar. El archivo local se guarda en backend/storage/docuflow.db (salvo que DATABASE_URL indique otra ubicación).
 
 Para MySQL, crea previamente una base de datos vacía llamada docuflow con codificación utf8mb4 y configura en backend/.env:
 
@@ -119,16 +123,10 @@ npm run preview
 
 ## Estado y límites conocidos
 
-Esta entrega es una base funcional para empezar a probar el flujo de trabajo. Todavía no implementa:
+El flujo inicial de plantillas funciona con documentos DOCX que contengan texto normal en párrafos del cuerpo o celdas de tablas. La vista del navegador es una representación de lectura, no una réplica paginada de Word. No se admiten todavía selecciones que atraviesen párrafos, encabezados, pies, cuadros de texto, formas, SmartArt, comentarios, control de cambios ni otros elementos avanzados. Los campos generan valores de una sola línea.
 
-- Editor visual de plantillas con selección de texto.
-- Motor de reemplazo DOCX listo para documentos reales complejos.
-- Formularios dinámicos y campos reutilizables.
-- Extracción OCR/Gemini, revisión de fuentes o detección de contradicciones.
-- Generación de documentos desde plantillas ni exportación ZIP.
-- Administración de usuarios/roles, invitaciones, recuperación de contraseña y auditoría completa.
-- Migraciones de base de datos (el esquema actual se crea automáticamente para desarrollo).
+La integración de Gemini, OCR, extracción de datos y revisión de fuentes todavía no está implementada. La variable GEMINI_API_KEY es opcional y no es necesaria para probar plantillas y formularios.
 
-La autenticación y el aislamiento básico están implementados, pero esta versión **no debe exponerse a Internet ni usarse con documentos confidenciales de clientes en producción**. Antes de producción hacen falta, entre otras cosas, migraciones, endurecimiento de sesiones y límites de acceso, política de copias de seguridad, validación del contenido real de archivos, pruebas de seguridad y revisión del motor DOCX.
+La aplicación sigue siendo una base de desarrollo. Antes de usarla con documentos confidenciales o exponerla a Internet hacen falta migraciones de base de datos, endurecimiento de sesiones y permisos, política de copias de seguridad y retención, validación de archivos más completa, pruebas de seguridad y pruebas de fidelidad con plantillas reales.
 
-Consulta docs/PLAN_DESARROLLO.md para la evolución prevista.
+Consulta docs/IMPLEMENTACION_PLANTILLAS.md para el alcance técnico implementado y docs/PLAN_DESARROLLO.md para las siguientes etapas.

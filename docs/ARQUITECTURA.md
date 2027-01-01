@@ -1,6 +1,6 @@
 # Arquitectura inicial
 
-**Estado:** propuesta de arquitectura para validar antes de implementar. No es todavía un diseño técnico definitivo.
+**Estado:** monolito modular en evolución. La estructura descrita distingue el código heredado de la nueva organización por módulos funcionales. El módulo Plantillas ya utiliza el patrón modular.
 
 ## 1. Principios
 
@@ -72,50 +72,40 @@ No asumir que un cliente es global entre organizaciones: el aislamiento por desp
 
 ```text
 docuflow/
+├── backend/
+│   ├── app/
+│   │   ├── core/                 # Configuración actual
+│   │   ├── routers/              # Routers iniciales heredados
+│   │   ├── models.py             # Modelos iniciales compartidos
+│   │   ├── schemas.py
+│   │   ├── security.py
+│   │   └── main.py               # Composición de la API
+│   ├── database/
+│   │   └── database.py           # Engine, Base y sesiones compartidas
+│   ├── modulos/
+│   │   └── plantillas/
+│   │       ├── models.py
+│   │       ├── router.py
+│   │       ├── schemas.py
+│   │       └── services.py
+│   ├── tests/
+│   └── main.py
 ├── frontend/
 │   └── src/
-│       ├── app/
 │       ├── modules/
-│       │   ├── organizaciones/
-│       │   ├── usuarios/
-│       │   ├── clientes/
-│       │   ├── expedientes/
-│       │   ├── documentos/
-│       │   ├── plantillas/
-│       │   ├── campos/
-│       │   ├── formularios/
-│       │   ├── extraccion/
-│       │   ├── validaciones/
-│       │   └── generacion/
-│       ├── shared/
-│       └── assets/
-├── backend/
-│   └── app/
-│       ├── core/
-│       ├── modules/
-│       │   ├── organizaciones/
-│       │   ├── usuarios/
-│       │   ├── clientes/
-│       │   ├── expedientes/
-│       │   ├── documentos/
-│       │   ├── plantillas/
-│       │   ├── campos/
-│       │   ├── formularios/
-│       │   ├── extraccion/
-│       │   ├── validaciones/
-│       │   └── generacion/
-│       ├── integrations/
-│       │   └── gemini/
-│       └── shared/
-├── database/
-├── storage/
-├── infrastructure/
-├── scripts/
-├── tests/
-└── docs/
+│       │   └── plantillas/
+│       │       ├── api/
+│       │       ├── components/
+│       │       ├── index.jsx
+│       │       └── Plantillas.css
+│       ├── App.jsx                # Shell inicial; migración progresiva pendiente
+│       ├── api.js
+│       └── styles.css
+├── docs/
+└── requirements.txt
 ```
 
-La estructura es orientativa. Se ajustará cuando se definan las entidades, dependencias y límites reales de cada módulo. No es necesario crear todos los directorios vacíos desde el primer commit.
+Esta es la estructura real tras incorporar el primer módulo organizado con el patrón que utiliza el repositorio de referencia: cada módulo de backend agrupa `models.py`, `router.py`, `schemas.py` y `services.py`; el frontend agrupa API, componentes y pantalla dentro de `src/modules/<módulo>/`. Los módulos heredados de autenticación, clientes, expedientes y archivos siguen temporalmente en `backend/app`; podrán migrarse uno por uno, sin romper sus rutas ni contratos. No crear carpetas vacías para funcionalidades aún inexistentes.
 
 ## 5. Responsabilidades
 
@@ -138,8 +128,8 @@ La estructura es orientativa. Se ajustará cuando se definan las entidades, depe
 - Historial y auditoría.
 - Acceso a proveedores externos mediante adaptadores del lado del servidor.
 
-### MySQL
-Almacena entidades, relaciones, permisos, definiciones de campos, valores estructurados, estados de procesamiento y metadatos de archivos. No se recomienda guardar grandes binarios directamente en tablas como estrategia inicial.
+### Base de datos
+SQLite es la configuración local inicial. SQLAlchemy centraliza el engine, la sesión y el `Base` en `backend/database/database.py`; los metadatos se guardan en la base y los documentos binarios permanecen en almacenamiento de archivos. La configuración admite una URL MySQL mediante `DATABASE_URL`, pero el despliegue MySQL y las migraciones todavía deben completarse antes de producción.
 
 ### Almacenamiento
 Los archivos se guardan en una ubicación controlada por el servidor del despacho. La base de datos conserva metadatos y referencias internas, no rutas arbitrarias proporcionadas por el navegador.
@@ -194,7 +184,7 @@ La estrategia propuesta es conservar el DOCX original y modificar únicamente lo
 
 Cada vinculación deberá guardar una referencia estructural a la ubicación, rango de texto, contexto y versión de plantilla. Si el documento cambia y la ubicación ya no puede resolverse inequívocamente, se pedirá revisar la vinculación en lugar de sustituir una coincidencia aproximada.
 
-Esta estrategia es una decisión propuesta, no una garantía de compatibilidad total. Antes de implementar el editor se debe probar con párrafos, varios runs, tablas, encabezados, pies, imágenes, secciones y plantillas editadas. Los elementos complejos no soportados deben detectarse y advertirse, nunca eliminarse silenciosamente.
+Esta estrategia tiene una primera implementación funcional en `backend/modulos/plantillas/services.py`. Actualmente se admiten selecciones dentro de un único párrafo de texto normal en el cuerpo o dentro de una celda de tabla. Se guarda el identificador estructural y el rango exacto, se valida el texto original y se reemplaza en una copia del DOCX procesando campos de derecha a izquierda. El original se conserva. Encabezados, pies, cuadros de texto, formas, SmartArt y componentes avanzados todavía no son seleccionables. Los párrafos cuya estructura no puede mapearse de forma segura se muestran como solo lectura. Los límites y pruebas están documentados en [Implementación de plantillas](IMPLEMENTACION_PLANTILLAS.md).
 
 La evaluación, los límites y los criterios de aprobación están en [Motor de plantillas DOCX](MOTOR_DOCX.md).
 
