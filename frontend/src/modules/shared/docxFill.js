@@ -17,12 +17,16 @@ const XML_PARTS = [
 ];
 
 function escapeXml(value) {
-  return String(value)
-    .replace(/&/g, "&")
-    .replace(/</g, "<")
-    .replace(/>/g, ">")
-    .replace(/"/g, """)
-    .replace(/'/g, "'");
+  const map = {
+    "&": "&" + "amp;",
+    "<": "&" + "lt;",
+    ">": "&" + "gt;",
+    '"': "&" + "quot;",
+    "'": "&" + "apos;",
+  };
+  return String(value).replace(/[&<>"']/g, function (ch) {
+    return map[ch];
+  });
 }
 
 function escapeRegExp(value) {
@@ -30,7 +34,7 @@ function escapeRegExp(value) {
 }
 
 function replaceInXml(xml, search, replacement) {
-  if (!search) return { xml, count: 0 };
+  if (!search) return { xml: xml, count: 0 };
   const safeSearch = escapeXml(search);
   const safeReplacement = escapeXml(replacement);
   let count = 0;
@@ -44,14 +48,14 @@ function replaceInXml(xml, search, replacement) {
     count += 1;
     const needsSpace =
       replacement.startsWith(" ") || replacement.endsWith(" ");
-    const spaceAttr = needsSpace ? ' xml:space="preserve"' : "";
-    const openTag = open.includes("xml:space")
+    const spaceAttr = needsSpace ? " xml:space=\"preserve\"" : "";
+    const openTag = open.indexOf("xml:space") !== -1
       ? open
       : open.replace(/>$/, spaceAttr + ">");
     return openTag + safeReplacement + close;
   });
 
-  if (count > 0) return { xml: result, count };
+  if (count > 0) return { xml: result, count: count };
 
   const partial = new RegExp(
     "(<w:t(?:\\s[^>]*)?>)([^<]*?)" +
@@ -64,32 +68,39 @@ function replaceInXml(xml, search, replacement) {
     const text = before + safeReplacement + after;
     const needsSpace = text.startsWith(" ") || text.endsWith(" ");
     const openTag =
-      needsSpace && !open.includes("xml:space")
-        ? open.replace(/>$/, ' xml:space="preserve">')
+      needsSpace && open.indexOf("xml:space") === -1
+        ? open.replace(/>$/, " xml:space=\"preserve\">")
         : open;
     return openTag + text + close;
   });
 
-  return { xml: result, count };
+  return { xml: result, count: count };
 }
 
 export async function fillDocx(buffer, replacements) {
   const zip = await JSZip.loadAsync(buffer);
   const unique = [];
   const seen = new Set();
-  for (const item of replacements) {
+  for (let i = 0; i < replacements.length; i += 1) {
+    const item = replacements[i];
     const key = item.selectedText;
     if (!key || seen.has(key)) continue;
     seen.add(key);
     unique.push(item);
   }
 
-  for (const part of XML_PARTS) {
+  for (let p = 0; p < XML_PARTS.length; p += 1) {
+    const part = XML_PARTS[p];
     const file = zip.file(part);
     if (!file) continue;
     let xml = await file.async("string");
-    for (const item of unique) {
-      const next = replaceInXml(xml, item.selectedText, item.value == null ? "" : item.value);
+    for (let i = 0; i < unique.length; i += 1) {
+      const item = unique[i];
+      const next = replaceInXml(
+        xml,
+        item.selectedText,
+        item.value == null ? "" : item.value
+      );
       xml = next.xml;
     }
     zip.file(part, xml);
