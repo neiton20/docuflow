@@ -1,150 +1,44 @@
 import { useEffect, useRef, useState } from "react";
-import { renderAsync } from "docx-preview";
-import { ChevronLeft, ChevronRight, FileText, Search, Upload, X } from "lucide-react";
+import { savePack } from "../shared/storage";
+import {
+  colorForField,
+  collectMappings,
+  applyMappingsToDom,
+  wrapRangeWithMark,
+  unwrapMark,
+  renderBuffer,
+} from "./helpers";
+import ImportScreen from "./components/ImportScreen";
+import DocTabs from "./components/DocTabs";
+import EditorBar from "./components/EditorBar";
+import FieldPicker from "./components/FieldPicker";
 
-const TYPES_PER_PAGE = 4;
-
-const MARK_COLORS = [
-  { bg: "rgba(99, 102, 241, 0.22)", border: "rgba(99, 102, 241, 0.55)" },
-  { bg: "rgba(16, 185, 129, 0.22)", border: "rgba(16, 185, 129, 0.55)" },
-  { bg: "rgba(245, 158, 11, 0.25)", border: "rgba(245, 158, 11, 0.55)" },
-  { bg: "rgba(236, 72, 153, 0.20)", border: "rgba(236, 72, 153, 0.50)" },
-  { bg: "rgba(14, 165, 233, 0.22)", border: "rgba(14, 165, 233, 0.55)" },
-  { bg: "rgba(168, 85, 247, 0.22)", border: "rgba(168, 85, 247, 0.55)" },
-];
-
-function colorForField(fieldId) {
-  let hash = 0;
-  const s = String(fieldId || "");
-  for (let i = 0; i < s.length; i += 1) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-  return MARK_COLORS[hash % MARK_COLORS.length];
-}
-
-function repairTables(root) {
-  root.querySelectorAll("table").forEach((table) => {
-    const rows = [...table.rows];
-    if (!rows.length) return;
-    const colCount = Math.max(
-      ...rows.map((row) => [...row.cells].reduce((count, cell) => count + (cell.colSpan || 1), 0))
-    );
-    if (colCount < 2) return;
-    const weights = Array(colCount).fill(0);
-    rows.slice(0, 6).forEach((row) => {
-      let index = 0;
-      [...row.cells].forEach((cell) => {
-        const span = cell.colSpan || 1;
-        const weight = Math.max(6, (cell.innerText || "").replace(/\s+/g, " ").trim().length);
-        for (let offset = 0; offset < span && index + offset < colCount; offset += 1) {
-          weights[index + offset] += weight / span;
-        }
-        index += span;
-      });
-    });
-    const collapsed = [...rows[0].cells].some((cell) => {
-      const box = cell.getBoundingClientRect();
-      return box.width < 36 && (cell.innerText || "").trim().length > 0;
-    });
-    const tableWidth = table.getBoundingClientRect().width;
-    const pageWidth = table.closest("section")?.getBoundingClientRect().width || tableWidth;
-    if (!collapsed && tableWidth > pageWidth * 0.72) return;
-    const sum = weights.reduce((total, value) => total + value, 0) || 1;
-    table.style.tableLayout = "fixed";
-    table.style.width = "100%";
-    let colgroup = table.querySelector("colgroup");
-    if (!colgroup) {
-      colgroup = document.createElement("colgroup");
-      table.prepend(colgroup);
-    }
-    colgroup.replaceChildren();
-    weights.forEach((weight) => {
-      const col = document.createElement("col");
-      col.style.width = `${Math.max(12, (weight / sum) * 100)}%`;
-      colgroup.appendChild(col);
-    });
-  });
-}
-
-function numberPages(root) {
-  const pages = [...root.querySelectorAll("section.docx")];
-  pages.forEach((page, index) => {
-    page.dataset.page = String(index + 1);
-    let badge = page.querySelector(":scope > .page-badge");
-    if (!badge) {
-      badge = document.createElement("div");
-      badge.className = "page-badge";
-      page.appendChild(badge);
-    }
-    badge.textContent = `Página ${index + 1} de ${pages.length}`;
-  });
-  return pages.length;
-}
-
-function wrapRangeWithMark(range, fieldId, fieldName) {
-  const mark = document.createElement("mark");
-  mark.className = "field-mark";
-  mark.dataset.fieldId = fieldId;
-  mark.dataset.fieldName = fieldName;
-  mark.title = fieldName;
-  const color = colorForField(fieldId);
-  mark.style.background = color.bg;
-  mark.style.boxShadow = `inset 0 -2px 0 ${color.border}`;
-  try {
-    range.surroundContents(mark);
-  } catch {
-    const frag = range.extractContents();
-    mark.appendChild(frag);
-    range.insertNode(mark);
-  }
-  return mark;
-}
-
-function unwrapMark(mark) {
-  const parent = mark.parentNode;
-  if (!parent) return;
-  while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
-  parent.removeChild(mark);
-  parent.normalize?.();
-}
-
-/** Módulo Plantillas — importar Word y mapear campos sobre el texto. */
-export default function DocumentoModule({ types, fields, active, onPageInfo }) {
-  const inputRef = useRef(null);
+export default function DocumentoModule({ types, fields, active, onPageInfo, onPackSaved }) {
+  const multiInputRef = useRef(null);
   const stageRef = useRef(null);
   const scrollerRef = useRef(null);
-  const bufferRef = useRef(null);
 
-  const [fileName, setFileName] = useState("");
+  const [docs, setDocs] = useState([]);
+  const [activeDocId, setActiveDocId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [page, setPage] = useState(1);
   const [pageCount, setPageCount] = useState(0);
   const [importTypeId, setImportTypeId] = useState("");
-  const [openTypeId, setOpenTypeId] = useState("");
   const [typePage, setTypePage] = useState(0);
   const [typeSearch, setTypeSearch] = useState("");
   const [showTypeSearch, setShowTypeSearch] = useState(false);
   const [picker, setPicker] = useState(null);
+  const [packName, setPackName] = useState("");
+  const [saving, setSaving] = useState(false);
 
-  const importType = types.find((t) => t.id === importTypeId);
+  const activeDoc = docs.find((d) => d.id === activeDocId);
+  const openTypeId = activeDoc?.typeId || importTypeId;
   const openType = types.find((t) => t.id === openTypeId);
   const typeFields = fields.filter((f) => f.documentTypeId === openTypeId);
-
-  const filteredTypes = typeSearch
-    ? types.filter(
-        (t) =>
-          t.name.toLowerCase().includes(typeSearch.toLowerCase()) ||
-          (t.description || "").toLowerCase().includes(typeSearch.toLowerCase())
-      )
-    : types;
-  const typePageCount = Math.max(1, Math.ceil(filteredTypes.length / TYPES_PER_PAGE));
-  const safePage = Math.min(typePage, typePageCount - 1);
-  const visibleTypes = filteredTypes.slice(safePage * TYPES_PER_PAGE, safePage * TYPES_PER_PAGE + TYPES_PER_PAGE);
-
-  useEffect(() => {
-    if (typePage > typePageCount - 1) setTypePage(Math.max(0, typePageCount - 1));
-  }, [typePage, typePageCount]);
 
   useEffect(() => {
     if (onPageInfo) onPageInfo(ready && active ? { page, pageCount } : null);
@@ -166,7 +60,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     scroller.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => scroller.removeEventListener("scroll", onScroll);
-  }, [ready, pageCount, active]);
+  }, [ready, pageCount, active, activeDocId]);
 
   useEffect(() => {
     const host = stageRef.current;
@@ -200,7 +94,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     }
     host.addEventListener("contextmenu", onContextMenu);
     return () => host.removeEventListener("contextmenu", onContextMenu);
-  }, [ready, openTypeId]);
+  }, [ready, openTypeId, activeDocId]);
 
   useEffect(() => {
     if (!picker) return undefined;
@@ -208,8 +102,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
       if (e.key === "Escape") setPicker(null);
     }
     function onDown(e) {
-      if (e.target.closest?.(".field-picker")) return;
-      setPicker(null);
+      if (!e.target.closest?.(".field-picker")) setPicker(null);
     }
     window.addEventListener("keydown", onKey);
     window.addEventListener("mousedown", onDown);
@@ -219,101 +112,124 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     };
   }, [picker]);
 
-  async function renderBuffer(buffer) {
-    const host = stageRef.current;
-    if (!host) return false;
-    host.innerHTML = "";
-    try {
-      await renderAsync(buffer, host, null, {
-        className: "docx",
-        inWrapper: true,
-        ignoreWidth: false,
-        ignoreHeight: false,
-        ignoreFonts: false,
-        breakPages: true,
-        ignoreLastRenderedPageBreak: false,
-        experimental: true,
-        trimXmlDeclaration: true,
-        useBase64URL: true,
-        renderHeaders: true,
-        renderFooters: true,
-        renderFootnotes: true,
-        renderEndnotes: true,
-      });
-      repairTables(host);
-      setPageCount(numberPages(host));
-      return true;
-    } catch (err) {
-      host.innerHTML = "";
-      setPageCount(0);
-      setError(err?.message ? `No se pudo abrir este Word: ${err.message}` : "No se pudo abrir este Word.");
-      return false;
-    }
-  }
-
-  async function openBuffer(buffer, name) {
+  async function showDoc(doc) {
+    if (!doc) return;
     setBusy(true);
     setError("");
     setReady(false);
-    setFileName(name);
-    setOpenTypeId(importTypeId);
     setPage(1);
     setPicker(null);
-    bufferRef.current = buffer;
-    await new Promise((resolve) => requestAnimationFrame(resolve));
-    const ok = await renderBuffer(buffer);
-    if (ok) setReady(true);
+    setActiveDocId(doc.id);
+    await new Promise((r) => requestAnimationFrame(r));
+    try {
+      const ok = await renderBuffer(stageRef.current, doc.buffer, setPageCount);
+      if (ok) {
+        if (doc.mappings?.length && stageRef.current) {
+          applyMappingsToDom(stageRef.current, doc.mappings);
+        }
+        setReady(true);
+      }
+    } catch (err) {
+      setError(
+        err?.message ? "No se pudo abrir este Word: " + err.message : "No se pudo abrir este Word."
+      );
+    }
     setBusy(false);
   }
 
-  useEffect(() => {
-    if (!active || !ready || !bufferRef.current) return;
-    const host = stageRef.current;
-    if (!host) return;
-    if (host.querySelector("section.docx")) return;
-    let cancelled = false;
-    (async () => {
-      setBusy(true);
-      const ok = await renderBuffer(bufferRef.current);
-      if (!cancelled && ok) setReady(true);
-      if (!cancelled) setBusy(false);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [active]);
-
-  function requestImport() {
-    if (!importTypeId) {
-      setError("Elige el tipo de documento antes de importar.");
-      return;
-    }
-    setError("");
-    inputRef.current?.click();
+  function persistCurrentMappings() {
+    if (!activeDocId || !stageRef.current) return;
+    const mappings = collectMappings(stageRef.current).map((m) => {
+      const field = fields.find((f) => f.id === m.fieldId);
+      return {
+        ...m,
+        required: field ? !!field.required : false,
+        dataType: field?.dataType || "Texto",
+      };
+    });
+    setDocs((current) =>
+      current.map((d) => (d.id === activeDocId ? { ...d, mappings } : d))
+    );
   }
 
-  async function openFile(file) {
-    if (!file) return;
-    if (!importTypeId) {
-      setError("Elige el tipo de documento antes de importar.");
-      return;
-    }
-    if (!file.name.toLowerCase().endsWith(".docx")) {
+  async function addFiles(fileList) {
+    const list = [...(fileList || [])].filter((f) => f.name.toLowerCase().endsWith(".docx"));
+    if (!list.length) {
       setError("Solo se aceptan documentos Word .docx.");
       return;
     }
-    await openBuffer(await file.arrayBuffer(), file.name);
+    if (!importTypeId && !docs.length) {
+      setError("Elige el tipo de documento antes de importar.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    const typeId = importTypeId || docs[0]?.typeId || "";
+    const next = [];
+    for (const file of list) {
+      next.push({
+        id: crypto.randomUUID(),
+        name: file.name,
+        buffer: await file.arrayBuffer(),
+        typeId: typeId,
+        mappings: [],
+      });
+    }
+    setDocs((current) => [...current, ...next]);
+    const type = types.find((t) => t.id === typeId);
+    if (!packName && type) setPackName(type.name);
+    if (next[0]) await showDoc(next[0]);
+    setBusy(false);
+    if (next.length > 1) {
+      setNotice(
+        next.length + " documentos añadidos. Configura los campos de cada uno y guarda el paquete."
+      );
+    }
   }
 
-  function resetDocument() {
-    setReady(false);
-    setFileName("");
+  function requestMultiImport() {
+    if (!importTypeId && !docs.length) {
+      setError("Elige el tipo de documento antes de importar.");
+      return;
+    }
     setError("");
+    multiInputRef.current?.click();
+  }
+
+  async function switchDoc(docId) {
+    if (docId === activeDocId) return;
+    persistCurrentMappings();
+    const doc = docs.find((d) => d.id === docId);
+    if (doc) await showDoc(doc);
+  }
+
+  function removeDoc(docId) {
+    persistCurrentMappings();
+    setDocs((current) => {
+      const next = current.filter((d) => d.id !== docId);
+      if (activeDocId === docId) {
+        if (next.length) queueMicrotask(() => showDoc(next[0]));
+        else {
+          setReady(false);
+          setActiveDocId("");
+          if (stageRef.current) stageRef.current.innerHTML = "";
+        }
+      }
+      return next;
+    });
+  }
+
+  function resetAll() {
+    setDocs([]);
+    setActiveDocId("");
+    setReady(false);
+    setError("");
+    setNotice("");
     setPage(1);
     setPageCount(0);
-    setOpenTypeId("");
     setPicker(null);
-    bufferRef.current = null;
+    setPackName("");
     if (stageRef.current) stageRef.current.innerHTML = "";
   }
 
@@ -323,7 +239,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
       try {
         wrapRangeWithMark(picker.range, field.id, field.name);
       } catch {
-        /* selection may have become invalid */
+        /* invalid range */
       }
       window.getSelection()?.removeAllRanges();
     } else if (picker.mode === "edit" && picker.mark) {
@@ -332,218 +248,168 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
       picker.mark.title = field.name;
       const color = colorForField(field.id);
       picker.mark.style.background = color.bg;
-      picker.mark.style.boxShadow = `inset 0 -2px 0 ${color.border}`;
+      picker.mark.style.boxShadow = "inset 0 -2px 0 " + color.border;
     }
     setPicker(null);
+    setTimeout(persistCurrentMappings, 0);
   }
 
   function removeMark() {
-    if (picker?.mode === "edit" && picker.mark) {
-      unwrapMark(picker.mark);
-    }
+    if (picker?.mode === "edit" && picker.mark) unwrapMark(picker.mark);
     setPicker(null);
+    setTimeout(persistCurrentMappings, 0);
   }
 
-  const fieldCount = (typeId) => fields.filter((f) => f.documentTypeId === typeId).length;
+  async function handleSavePack() {
+    persistCurrentMappings();
+    await new Promise((r) => setTimeout(r, 0));
+    const snapshot = docs.map((d) => {
+      if (d.id === activeDocId && stageRef.current) {
+        const live = collectMappings(stageRef.current).map((m) => {
+          const field = fields.find((f) => f.id === m.fieldId);
+          return {
+            ...m,
+            required: field ? !!field.required : false,
+            dataType: field?.dataType || "Texto",
+          };
+        });
+        return { ...d, mappings: live };
+      }
+      return d;
+    });
+    if (!snapshot.length) {
+      setError("Importa al menos un documento antes de guardar.");
+      return;
+    }
+    const totalMaps = snapshot.reduce((n, d) => n + (d.mappings?.length || 0), 0);
+    if (!totalMaps) {
+      setError("Asigna al menos un campo (selecciona texto y clic derecho) antes de guardar.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    try {
+      const buffers = {};
+      snapshot.forEach((d) => {
+        buffers[d.id] = d.buffer;
+      });
+      const type = types.find((t) => t.id === (snapshot[0].typeId || importTypeId));
+      const entry = await savePack({
+        name: packName || type?.name || snapshot[0].name.replace(/\.docx$/i, ""),
+        typeId: type?.id || null,
+        typeName: type?.name || null,
+        documents: snapshot.map((d) => ({
+          id: d.id,
+          originalName: d.name,
+          mappings: d.mappings || [],
+        })),
+        buffers: buffers,
+      });
+      setNotice(
+        "Paquete \u00ab" + entry.name + "\u00bb guardado con " + entry.documentCount +
+        " documento(s) y " + entry.fieldCount + " campo(s). Disponible en Escaneo y Llenado."
+      );
+      onPackSaved?.(entry);
+    } catch (err) {
+      setError(err?.message || "No se pudo guardar el paquete.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const mappingCount = (doc) => {
+    if (doc.id === activeDocId && stageRef.current) {
+      return stageRef.current.querySelectorAll("mark.field-mark").length;
+    }
+    return doc.mappings?.length || 0;
+  };
 
   return (
-    <div className={`module-pane ${active ? "active" : ""}`}>
+    <div className={"module-pane " + (active ? "active" : "")}>
       {ready && (
-        <div className="toolbar">
-          <div className="toolbar-title">
-            <strong>{fileName}</strong>
-            <span>
-              {openType ? openType.name : "Plantilla"} · selecciona texto y clic derecho para asignar campo
-            </span>
-          </div>
-          <div className="toolbar-actions">
-            <button type="button" className="ghost" onClick={resetDocument}>Cerrar</button>
-            <button type="button" className="primary" onClick={requestImport} disabled={busy || !importTypeId}>
-              Importar otro
-            </button>
-          </div>
-        </div>
+        <EditorBar
+          activeDoc={activeDoc}
+          openType={openType}
+          packName={packName}
+          setPackName={setPackName}
+          docsCount={docs.length}
+          busy={busy}
+          saving={saving}
+          notice={notice}
+          error={error}
+          onClearBanner={() => {
+            setError("");
+            setNotice("");
+          }}
+          onReset={resetAll}
+          onAddDocs={requestMultiImport}
+          onSave={handleSavePack}
+        />
+      )}
+
+      {ready && docs.length > 0 && (
+        <DocTabs
+          docs={docs}
+          activeDocId={activeDocId}
+          mappingCount={mappingCount}
+          onSwitch={switchDoc}
+          onRemove={removeDoc}
+          onAdd={requestMultiImport}
+        />
       )}
 
       {!ready && (
-        <div className="import-layout">
-          <div className="import-main">
-            <div className="import-heading">
-              <h1>Importar plantilla</h1>
-              <p>Selecciona el tipo de documento y carga un archivo de Word para mapear sus campos.</p>
-            </div>
-
-            <section className="import-step">
-              <div className="step-head">
-                <div className="step-title">
-                  <span className="step-num">1</span>
-                  <span>Elige el tipo de documento</span>
-                </div>
-                <div className="step-tools">
-                  <span className="step-hint">Obligatorio</span>
-                  <button
-                    type="button"
-                    className={`icon ${showTypeSearch ? "active-icon" : ""}`}
-                    onClick={() => setShowTypeSearch((v) => !v)}
-                    aria-label="Buscar tipo"
-                    title="Filtrar tipos"
-                  >
-                    <Search size={15} />
-                  </button>
-                  {filteredTypes.length > TYPES_PER_PAGE && (
-                    <div className="pager">
-                      <button type="button" className="pager-btn" disabled={safePage === 0} onClick={() => setTypePage((p) => Math.max(0, p - 1))} aria-label="Anteriores">
-                        <ChevronLeft size={16} />
-                      </button>
-                      <button type="button" className="pager-btn" disabled={safePage >= typePageCount - 1} onClick={() => setTypePage((p) => Math.min(typePageCount - 1, p + 1))} aria-label="Siguientes">
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {showTypeSearch && (
-                <div className="type-search-bar">
-                  <Search size={14} className="type-search-icon" />
-                  <input
-                    type="text"
-                    value={typeSearch}
-                    onChange={(e) => { setTypeSearch(e.target.value); setTypePage(0); }}
-                    placeholder="Filtrar tipos…"
-                    autoFocus
-                  />
-                  {typeSearch && (
-                    <button type="button" className="icon" onClick={() => { setTypeSearch(""); setTypePage(0); }} aria-label="Limpiar">
-                      <X size={14} />
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <div className="import-types">
-                {visibleTypes.length === 0 && <div className="types-empty">No hay tipos que coincidan.</div>}
-                {visibleTypes.map((type) => {
-                  const count = fieldCount(type.id);
-                  const activeCard = importTypeId === type.id;
-                  return (
-                    <button
-                      key={type.id}
-                      type="button"
-                      className={`import-type-card ${activeCard ? "active" : ""}`}
-                      onClick={() => { setImportTypeId(type.id); setError(""); }}
-                    >
-                      <strong>{type.name}</strong>
-                      <span>{count} {count === 1 ? "campo" : "campos"}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className="import-step">
-              <div className="step-head">
-                <div className="step-title">
-                  <span className="step-num">2</span>
-                  <span>Sube tu archivo Word</span>
-                </div>
-                <span className="ext-badge">.docx</span>
-              </div>
-              <div
-                className={`import-drop ${dragOver ? "over" : ""} ${!importTypeId ? "disabled" : ""}`}
-                onDragOver={(event) => { if (!importTypeId) return; event.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(event) => {
-                  event.preventDefault();
-                  setDragOver(false);
-                  if (!importTypeId) return;
-                  openFile(event.dataTransfer.files?.[0]);
-                }}
-                onClick={() => { if (importTypeId) requestImport(); }}
-                role="button"
-                tabIndex={0}
-              >
-                <div className="import-drop-icon"><FileText size={28} /></div>
-                <p className="import-drop-title">Arrastra tu archivo <strong>.docx</strong> aquí</p>
-                <p className="import-drop-sub">
-                  {importType
-                    ? `o haz clic para examinar tu equipo. Se importará como ${importType.name}.`
-                    : "Primero elige un tipo de documento arriba."}
-                </p>
-                <button
-                  type="button"
-                  className="primary"
-                  disabled={busy || !importTypeId}
-                  onClick={(e) => { e.stopPropagation(); requestImport(); }}
-                >
-                  <Upload size={15} />
-                  {busy ? "Abriendo…" : importType ? `Importar como ${importType.name}` : "Selecciona un tipo"}
-                </button>
-                {error && <p className="error">{error}</p>}
-              </div>
-            </section>
-          </div>
-        </div>
+        <ImportScreen
+          types={types}
+          fields={fields}
+          importTypeId={importTypeId}
+          setImportTypeId={(id) => {
+            setImportTypeId(id);
+            setError("");
+          }}
+          setPackName={setPackName}
+          typePage={typePage}
+          setTypePage={setTypePage}
+          typeSearch={typeSearch}
+          setTypeSearch={setTypeSearch}
+          showTypeSearch={showTypeSearch}
+          setShowTypeSearch={setShowTypeSearch}
+          busy={busy}
+          error={error}
+          dragOver={dragOver}
+          setDragOver={setDragOver}
+          onAddFiles={addFiles}
+          onRequestMulti={requestMultiImport}
+        />
       )}
 
       <section
         ref={scrollerRef}
-        className={`stage-wrap ${ready ? "visible" : ""}`}
+        className={"stage-wrap " + (ready ? "visible" : "")}
         style={ready ? undefined : { display: "none" }}
       >
         {busy && ready && <p className="status">Abriendo la plantilla…</p>}
         <div ref={stageRef} className="stage" />
       </section>
 
-      {picker && (
-        <div className="field-picker" style={{ left: picker.x, top: picker.y }} role="dialog" aria-label="Asignar campo">
-          <div className="field-picker-head">
-            <strong>{picker.mode === "edit" ? "Cambiar campo" : "Asignar campo"}</strong>
-            <button type="button" className="icon" onClick={() => setPicker(null)} aria-label="Cerrar">
-              <X size={14} />
-            </button>
-          </div>
-          {picker.mode === "assign" && picker.selectedText && (
-            <p className="field-picker-snippet">
-              «{picker.selectedText.slice(0, 80)}{picker.selectedText.length > 80 ? "…" : ""}»
-            </p>
-          )}
-          {typeFields.length === 0 ? (
-            <p className="field-picker-empty">No hay campos en este tipo. Crea alguno en Campos y documentos.</p>
-          ) : (
-            <ul className="field-picker-list">
-              {typeFields.map((field) => {
-                const current = picker.mode === "edit" && picker.mark?.dataset.fieldId === field.id;
-                const color = colorForField(field.id);
-                return (
-                  <li key={field.id}>
-                    <button type="button" className={`field-picker-item ${current ? "current" : ""}`} onClick={() => assignField(field)}>
-                      <span className="field-swatch" style={{ background: color.bg, borderColor: color.border }} />
-                      <span className="field-picker-name">{field.name}</span>
-                      {field.required && <span className="field-picker-req">req</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {picker.mode === "edit" && (
-            <button type="button" className="field-picker-remove" onClick={removeMark}>
-              Quitar sombreado
-            </button>
-          )}
-        </div>
-      )}
+      <FieldPicker
+        picker={picker}
+        typeFields={typeFields}
+        onAssign={assignField}
+        onRemoveMark={removeMark}
+        onClose={() => setPicker(null)}
+      />
 
       <input
-        ref={inputRef}
+        ref={multiInputRef}
         type="file"
         accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        multiple
         hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          event.target.value = "";
-          openFile(file);
+        onChange={(e) => {
+          const files = e.target.files;
+          e.target.value = "";
+          if (files?.length) addFiles(files);
         }}
       />
     </div>
