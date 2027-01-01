@@ -1,6 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { renderAsync } from "docx-preview";
-import { FileText, FolderOpen, Pencil, Plus, Trash2, X } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  FolderOpen,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 
 const TYPES_KEY = "docuflow.doctypes.v1";
 const FIELDS_KEY = "docuflow.fields.v2";
@@ -12,11 +21,22 @@ const DEFAULT_TYPES = [
 ];
 
 const FIELD_PRESETS = [
-  { key: "nombre", name: "Nombre", description: "Nombre de la persona" },
-  { key: "cedula", name: "Cédula", description: "Documento de identidad" },
-  { key: "fecha", name: "Fecha", description: "Fecha" },
-  { key: "direccion", name: "Dirección", description: "Dirección" },
+  { key: "nombre", name: "Nombre", description: "Nombre de la persona", dataType: "Texto", required: true },
+  { key: "cedula", name: "Cédula", description: "Documento de identidad", dataType: "Identificación", required: true },
+  { key: "fecha", name: "Fecha", description: "Fecha de emisión", dataType: "Fecha", required: true },
+  { key: "direccion", name: "Dirección", description: "Dirección", dataType: "Dirección", required: false },
 ];
+
+const DATA_TYPES = ["Texto", "Identificación", "Fecha", "Dirección", "Número", "Moneda"];
+
+const DATA_TYPE_CLASS = {
+  Texto: "badge-slate",
+  Identificación: "badge-blue",
+  Fecha: "badge-amber",
+  Dirección: "badge-emerald",
+  Número: "badge-indigo",
+  Moneda: "badge-teal",
+};
 
 function readJson(key, fallback) {
   try {
@@ -36,8 +56,18 @@ function seedFields(types) {
       documentTypeId: type.id,
       name: preset.name,
       description: preset.description,
+      dataType: preset.dataType || "Texto",
+      required: preset.required !== false,
     }))
   );
+}
+
+function normalizeFields(list) {
+  return list.map((field) => ({
+    dataType: "Texto",
+    required: true,
+    ...field,
+  }));
 }
 
 function repairTables(root) {
@@ -103,6 +133,8 @@ export default function App() {
   const inputRef = useRef(null);
   const stageRef = useRef(null);
   const scrollerRef = useRef(null);
+  const bufferRef = useRef(null);
+
   const [module, setModule] = useState("documento");
   const [fileName, setFileName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -114,7 +146,7 @@ export default function App() {
   const [types, setTypes] = useState(() => readJson(TYPES_KEY, DEFAULT_TYPES));
   const [fields, setFields] = useState(() => {
     const stored = readJson(FIELDS_KEY, null);
-    if (stored) return stored;
+    if (stored) return normalizeFields(stored);
     return seedFields(DEFAULT_TYPES);
   });
   const [selectedTypeId, setSelectedTypeId] = useState(DEFAULT_TYPES[0].id);
@@ -122,6 +154,9 @@ export default function App() {
   const [openTypeId, setOpenTypeId] = useState("");
   const [draftType, setDraftType] = useState(null);
   const [draftField, setDraftField] = useState(null);
+  const [typePage, setTypePage] = useState(0);
+
+  const TYPES_PER_PAGE = 4;
 
   useEffect(() => {
     localStorage.setItem(TYPES_KEY, JSON.stringify(types));
@@ -137,12 +172,21 @@ export default function App() {
     }
   }, [types, selectedTypeId]);
 
+  useEffect(() => {
+    const maxPage = Math.max(0, Math.ceil(types.length / TYPES_PER_PAGE) - 1);
+    if (typePage > maxPage) setTypePage(maxPage);
+  }, [types.length, typePage]);
+
   const importType = types.find((type) => type.id === importTypeId);
   const openType = types.find((type) => type.id === openTypeId);
+  const selectedType = types.find((type) => type.id === selectedTypeId);
   const visibleFields = useMemo(
     () => fields.filter((field) => field.documentTypeId === selectedTypeId),
     [fields, selectedTypeId]
   );
+
+  const typePageCount = Math.max(1, Math.ceil(types.length / TYPES_PER_PAGE));
+  const visibleTypes = types.slice(typePage * TYPES_PER_PAGE, typePage * TYPES_PER_PAGE + TYPES_PER_PAGE);
 
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -160,23 +204,11 @@ export default function App() {
     scroller.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     return () => scroller.removeEventListener("scroll", onScroll);
-  }, [ready, pageCount]);
+  }, [ready, pageCount, module]);
 
-  async function openBuffer(buffer, name) {
-    setBusy(true);
-    setError("");
-    setReady(false);
-    setFileName(name);
-    setOpenTypeId(importTypeId);
-    setModule("documento");
-    setPage(1);
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+  async function renderBuffer(buffer) {
     const host = stageRef.current;
-    if (!host) {
-      setBusy(false);
-      setError("No se pudo preparar el visor.");
-      return;
-    }
+    if (!host) return false;
     host.innerHTML = "";
     try {
       await renderAsync(buffer, host, null, {
@@ -197,15 +229,47 @@ export default function App() {
       });
       repairTables(host);
       setPageCount(numberPages(host));
-      setReady(true);
+      return true;
     } catch (err) {
       host.innerHTML = "";
       setPageCount(0);
       setError(err?.message ? `No se pudo abrir este Word: ${err.message}` : "No se pudo abrir este Word.");
-    } finally {
-      setBusy(false);
+      return false;
     }
   }
+
+  async function openBuffer(buffer, name) {
+    setBusy(true);
+    setError("");
+    setReady(false);
+    setFileName(name);
+    setOpenTypeId(importTypeId);
+    setModule("documento");
+    setPage(1);
+    bufferRef.current = buffer;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const ok = await renderBuffer(buffer);
+    if (ok) setReady(true);
+    setBusy(false);
+  }
+
+  // Al volver al módulo documento, si había un archivo abierto, re-renderizar si el stage está vacío
+  useEffect(() => {
+    if (module !== "documento" || !ready || !bufferRef.current) return;
+    const host = stageRef.current;
+    if (!host) return;
+    if (host.querySelector("section.docx")) return;
+    let cancelled = false;
+    (async () => {
+      setBusy(true);
+      const ok = await renderBuffer(bufferRef.current);
+      if (!cancelled && ok) setReady(true);
+      if (!cancelled) setBusy(false);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [module]);
 
   function requestImport() {
     if (!importTypeId) {
@@ -236,6 +300,7 @@ export default function App() {
     setPage(1);
     setPageCount(0);
     setOpenTypeId("");
+    bufferRef.current = null;
     if (stageRef.current) stageRef.current.innerHTML = "";
   }
 
@@ -256,9 +321,13 @@ export default function App() {
           documentTypeId: id,
           name: preset.name,
           description: preset.description,
+          dataType: preset.dataType || "Texto",
+          required: preset.required !== false,
         })),
       ]);
       setSelectedTypeId(id);
+      const newIndex = types.length;
+      setTypePage(Math.floor(newIndex / TYPES_PER_PAGE));
     }
     setDraftType(null);
   }
@@ -268,6 +337,10 @@ export default function App() {
     setTypes((current) => current.filter((type) => type.id !== id));
     setFields((current) => current.filter((field) => field.documentTypeId !== id));
     if (importTypeId === id) setImportTypeId("");
+    if (selectedTypeId === id) {
+      const remaining = types.filter((t) => t.id !== id);
+      setSelectedTypeId(remaining[0]?.id || "");
+    }
     if (draftType?.id === id) setDraftType(null);
   }
 
@@ -276,16 +349,27 @@ export default function App() {
     const name = draftField.name.trim();
     if (!name || !draftField.documentTypeId) return;
     const description = draftField.description.trim();
+    const dataType = draftField.dataType || "Texto";
+    const required = !!draftField.required;
     if (draftField.id) {
       setFields((current) =>
         current.map((field) =>
-          field.id === draftField.id ? { ...field, name, description, documentTypeId: draftField.documentTypeId } : field
+          field.id === draftField.id
+            ? { ...field, name, description, documentTypeId: draftField.documentTypeId, dataType, required }
+            : field
         )
       );
     } else {
       setFields((current) => [
         ...current,
-        { id: crypto.randomUUID(), name, description, documentTypeId: draftField.documentTypeId },
+        {
+          id: crypto.randomUUID(),
+          name,
+          description,
+          documentTypeId: draftField.documentTypeId,
+          dataType,
+          required,
+        },
       ]);
     }
     setSelectedTypeId(draftField.documentTypeId);
@@ -317,172 +401,411 @@ export default function App() {
       <div className="body">
         <aside className="sidebar">
           <p className="side-label">Módulos</p>
-          <button type="button" className={module === "documento" ? "nav active" : "nav"} onClick={() => setModule("documento")}>
+          <button
+            type="button"
+            className={module === "documento" ? "nav active" : "nav"}
+            onClick={() => setModule("documento")}
+          >
             <FileText size={16} /> Documento
           </button>
-          <button type="button" className={module === "catalogo" ? "nav active" : "nav"} onClick={() => setModule("catalogo")}>
+          <button
+            type="button"
+            className={module === "catalogo" ? "nav active" : "nav"}
+            onClick={() => setModule("catalogo")}
+          >
             <FolderOpen size={16} /> Campos y documentos
+            <span className="nav-count">{types.length}</span>
           </button>
         </aside>
 
         <div className="workspace">
-          {module === "documento" && (
-            <>
-              <div className="toolbar">
-                <div className="toolbar-title">
-                  <strong>{ready ? fileName : "Importar documento"}</strong>
-                  <span>{openType ? openType.name : "Primero elige el tipo de documento"}</span>
-                </div>
-                <label className="type-pick">
-                  Tipo
-                  <select value={importTypeId} onChange={(event) => { setImportTypeId(event.target.value); setError(""); }}>
-                    <option value="">Seleccionar…</option>
-                    {types.map((type) => (
-                      <option key={type.id} value={type.id}>{type.name}</option>
-                    ))}
-                  </select>
-                </label>
-                <div className="toolbar-actions">
-                  {ready && (
-                    <button type="button" className="ghost" onClick={resetDocument}>Cerrar</button>
-                  )}
-                  <button type="button" className="primary" onClick={requestImport} disabled={busy || !importTypeId}>
-                    {ready ? "Importar otro" : "Importar Word"}
-                  </button>
-                </div>
+          {/* Módulo Documento: se mantiene montado con display para no perder el visor */}
+          <div className={`module-pane ${module === "documento" ? "active" : ""}`}>
+            <div className="toolbar">
+              <div className="toolbar-title">
+                <strong>{ready ? fileName : "Importar documento"}</strong>
+                <span>{openType ? openType.name : "Primero elige el tipo de documento"}</span>
               </div>
-
-              {!ready && (
-                <main
-                  className={`drop ${dragOver ? "over" : ""}`}
-                  onDragOver={(event) => { event.preventDefault(); setDragOver(true); }}
-                  onDragLeave={() => setDragOver(false)}
-                  onDrop={(event) => {
-                    event.preventDefault();
-                    setDragOver(false);
-                    openFile(event.dataTransfer.files?.[0]);
+              <label className="type-pick">
+                Tipo
+                <select
+                  value={importTypeId}
+                  onChange={(event) => {
+                    setImportTypeId(event.target.value);
+                    setError("");
                   }}
                 >
-                  <div className="card">
-                    <p className="kicker">Paso 1 de 2</p>
-                    <h1>Elige el tipo y luego el Word</h1>
-                    <p className="lead">El documento que importes quedará asociado al tipo que selecciones. Sin tipo no se puede abrir.</p>
-                    <div className="type-grid">
-                      {types.map((type) => (
-                        <button
-                          key={type.id}
-                          type="button"
-                          className={importTypeId === type.id ? "type-card selected" : "type-card"}
-                          onClick={() => { setImportTypeId(type.id); setError(""); }}
-                        >
-                          <strong>{type.name}</strong>
-                          <span>{type.description}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <button type="button" className="primary large" onClick={requestImport} disabled={busy || !importTypeId}>
-                      {busy ? "Abriendo…" : importType ? `Importar como ${importType.name}` : "Selecciona un tipo"}
-                    </button>
-                    {error && <p className="error">{error}</p>}
-                  </div>
-                </main>
-              )}
+                  <option value="">Seleccionar…</option>
+                  {types.map((type) => (
+                    <option key={type.id} value={type.id}>
+                      {type.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="toolbar-actions">
+                {ready && (
+                  <button type="button" className="ghost" onClick={resetDocument}>
+                    Cerrar
+                  </button>
+                )}
+                <button type="button" className="primary" onClick={requestImport} disabled={busy || !importTypeId}>
+                  {ready ? "Importar otro" : "Importar Word"}
+                </button>
+              </div>
+            </div>
 
-              <section ref={scrollerRef} className={`stage-wrap ${ready ? "visible" : ""}`}>
-                {busy && <p className="status">Abriendo el documento…</p>}
-                <div ref={stageRef} className="stage" />
-              </section>
-            </>
-          )}
+            {!ready && (
+              <main
+                className={`drop ${dragOver ? "over" : ""}`}
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setDragOver(true);
+                }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragOver(false);
+                  openFile(event.dataTransfer.files?.[0]);
+                }}
+              >
+                <div className="card">
+                  <p className="kicker">Importar Word</p>
+                  <h1>Arrastra un .docx o usa el botón</h1>
+                  <p className="lead">
+                    Elige el tipo arriba y luego importa. El documento quedará asociado a ese tipo.
+                  </p>
+                  <button
+                    type="button"
+                    className="primary large"
+                    onClick={requestImport}
+                    disabled={busy || !importTypeId}
+                  >
+                    {busy ? "Abriendo…" : importType ? `Importar como ${importType.name}` : "Selecciona un tipo arriba"}
+                  </button>
+                  {error && <p className="error">{error}</p>}
+                </div>
+              </main>
+            )}
 
+            <section ref={scrollerRef} className={`stage-wrap ${ready ? "visible" : ""}`}>
+              {busy && <p className="status">Abriendo el documento…</p>}
+              <div ref={stageRef} className="stage" />
+            </section>
+          </div>
+
+          {/* Módulo Campos y documentos */}
           {module === "catalogo" && (
             <section className="catalog">
               <div className="toolbar">
                 <div className="toolbar-title">
                   <strong>Campos y documentos</strong>
-                  <span>Tipos de documento y los campos de cada uno</span>
+                  <span>Configura tipos de documento y los campos de cada uno</span>
                 </div>
                 <div className="toolbar-actions">
-                  <button type="button" className="ghost" onClick={() => setDraftType({ id: null, name: "", description: "" })}>
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => setDraftType({ id: null, name: "", description: "" })}
+                  >
                     <Plus size={16} /> Tipo
                   </button>
                   <button
                     type="button"
                     className="primary"
                     disabled={!selectedTypeId}
-                    onClick={() => setDraftField({ id: null, name: "", description: "", documentTypeId: selectedTypeId })}
+                    onClick={() =>
+                      setDraftField({
+                        id: null,
+                        name: "",
+                        description: "",
+                        documentTypeId: selectedTypeId,
+                        dataType: "Texto",
+                        required: true,
+                      })
+                    }
                   >
                     <Plus size={16} /> Campo
                   </button>
                 </div>
               </div>
 
-              <div className="catalog-body">
-                <div className="type-column">
-                  {types.map((type) => (
-                    <article key={type.id} className={selectedTypeId === type.id ? "type-row selected" : "type-row"}>
-                      <button type="button" className="type-main" onClick={() => setSelectedTypeId(type.id)}>
-                        <strong>{type.name}</strong>
-                        <span>{type.description || "Sin descripción"}</span>
-                        <em>{fields.filter((field) => field.documentTypeId === type.id).length} campos</em>
-                      </button>
-                      <div className="row-actions">
-                        <button type="button" className="icon" onClick={() => setDraftType(type)} aria-label={`Editar ${type.name}`}>
-                          <Pencil size={15} />
+              <div className="catalog-scroll">
+                {/* Tipos: una sola fila, 4 visibles, flechas */}
+                <div className="types-section">
+                  <div className="section-head">
+                    <h2 className="section-label">
+                      Tipos de documento
+                      <span className="count-pill">{types.length}</span>
+                    </h2>
+                    {typePageCount > 1 && (
+                      <div className="pager">
+                        <button
+                          type="button"
+                          className="pager-btn"
+                          disabled={typePage === 0}
+                          onClick={() => setTypePage((p) => Math.max(0, p - 1))}
+                          aria-label="Tipos anteriores"
+                        >
+                          <ChevronLeft size={16} />
                         </button>
-                        <button type="button" className="icon danger" onClick={() => removeType(type.id)} disabled={types.length === 1} aria-label={`Eliminar ${type.name}`}>
-                          <Trash2 size={15} />
+                        <span className="pager-info">
+                          {typePage + 1} / {typePageCount}
+                        </span>
+                        <button
+                          type="button"
+                          className="pager-btn"
+                          disabled={typePage >= typePageCount - 1}
+                          onClick={() => setTypePage((p) => Math.min(typePageCount - 1, p + 1))}
+                          aria-label="Tipos siguientes"
+                        >
+                          <ChevronRight size={16} />
                         </button>
                       </div>
-                    </article>
-                  ))}
-                  {draftType && (
-                    <form className="editor" onSubmit={saveType}>
-                      <div className="editor-head">
-                        <strong>{draftType.id ? "Editar tipo" : "Nuevo tipo"}</strong>
-                        <button type="button" className="icon" onClick={() => setDraftType(null)} aria-label="Cerrar"><X size={16} /></button>
-                      </div>
-                      <label>Nombre<input value={draftType.name} onChange={(event) => setDraftType({ ...draftType, name: event.target.value })} required maxLength={80} /></label>
-                      <label>Descripción<input value={draftType.description} onChange={(event) => setDraftType({ ...draftType, description: event.target.value })} maxLength={140} /></label>
-                      <button type="submit" className="primary">{draftType.id ? "Guardar tipo" : "Crear tipo"}</button>
-                    </form>
-                  )}
+                    )}
+                  </div>
+
+                  <div className="types-row">
+                    {visibleTypes.map((type) => {
+                      const count = fields.filter((f) => f.documentTypeId === type.id).length;
+                      const isActive = selectedTypeId === type.id;
+                      return (
+                        <article
+                          key={type.id}
+                          className={`type-card-v2 ${isActive ? "active" : ""}`}
+                          onClick={() => setSelectedTypeId(type.id)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              setSelectedTypeId(type.id);
+                            }
+                          }}
+                        >
+                          <div className="type-card-top">
+                            <div className="type-card-text">
+                              <strong>{type.name}</strong>
+                              <span>{type.description || "Sin descripción"}</span>
+                            </div>
+                            <div className="type-card-actions" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                className="icon"
+                                onClick={() => setDraftType(type)}
+                                aria-label={`Editar ${type.name}`}
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="icon danger"
+                                onClick={() => removeType(type.id)}
+                                disabled={types.length === 1}
+                                aria-label={`Eliminar ${type.name}`}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="type-card-foot">
+                            <span className="fields-count">{count} {count === 1 ? "campo" : "campos"}</span>
+                            {isActive && <span className="active-tag">Activo</span>}
+                          </div>
+                        </article>
+                      );
+                    })}
+                    {visibleTypes.length === 0 && (
+                      <div className="types-empty">No hay tipos de documento. Crea el primero.</div>
+                    )}
+                  </div>
                 </div>
 
-                <div className="field-column">
-                  <p className="column-title">{types.find((type) => type.id === selectedTypeId)?.name || "Campos"}</p>
-                  {visibleFields.length === 0 && <p className="empty">Este tipo todavía no tiene campos.</p>}
-                  {visibleFields.map((field) => (
-                    <article key={field.id} className="field-row">
-                      <div>
-                        <strong>{field.name}</strong>
-                        <span>{field.description || "Sin descripción"}</span>
+                <div className="catalog-divider">
+                  <span>Estructura del documento seleccionado</span>
+                </div>
+
+                {/* Campos del tipo seleccionado */}
+                <div className="fields-panel">
+                  <div className="fields-panel-head">
+                    <div>
+                      <h2>{selectedType?.name || "Campos"}</h2>
+                      <p>{selectedType?.description || "Selecciona un tipo de documento"}</p>
+                    </div>
+                    <span className="count-pill">
+                      {visibleFields.length} {visibleFields.length === 1 ? "campo" : "campos"}
+                    </span>
+                  </div>
+
+                  <div className="fields-grid">
+                    {visibleFields.length === 0 && (
+                      <div className="fields-empty">
+                        Este tipo todavía no tiene campos. Pulsa <strong>+ Campo</strong> para añadir el primero.
                       </div>
-                      <div className="row-actions">
-                        <button type="button" className="icon" onClick={() => setDraftField(field)} aria-label={`Editar ${field.name}`}><Pencil size={15} /></button>
-                        <button type="button" className="icon danger" onClick={() => removeField(field.id)} aria-label={`Eliminar ${field.name}`}><Trash2 size={15} /></button>
-                      </div>
-                    </article>
-                  ))}
-                  {draftField && (
-                    <form className="editor" onSubmit={saveField}>
-                      <div className="editor-head">
-                        <strong>{draftField.id ? "Editar campo" : "Nuevo campo"}</strong>
-                        <button type="button" className="icon" onClick={() => setDraftField(null)} aria-label="Cerrar"><X size={16} /></button>
-                      </div>
-                      <label>
-                        Tipo de documento
-                        <select value={draftField.documentTypeId} onChange={(event) => setDraftField({ ...draftField, documentTypeId: event.target.value })}>
-                          {types.map((type) => <option key={type.id} value={type.id}>{type.name}</option>)}
-                        </select>
-                      </label>
-                      <label>Nombre<input value={draftField.name} onChange={(event) => setDraftField({ ...draftField, name: event.target.value })} required maxLength={80} /></label>
-                      <label>Descripción<input value={draftField.description} onChange={(event) => setDraftField({ ...draftField, description: event.target.value })} maxLength={140} /></label>
-                      <button type="submit" className="primary">{draftField.id ? "Guardar campo" : "Crear campo"}</button>
-                    </form>
-                  )}
+                    )}
+                    {visibleFields.map((field) => (
+                      <article key={field.id} className="field-card">
+                        <div className="field-card-top">
+                          <div>
+                            <strong>{field.name}</strong>
+                            <span>{field.description || "Sin descripción"}</span>
+                          </div>
+                          <div className="row-actions">
+                            <button
+                              type="button"
+                              className="icon"
+                              onClick={() => setDraftField(field)}
+                              aria-label={`Editar ${field.name}`}
+                            >
+                              <Pencil size={14} />
+                            </button>
+                            <button
+                              type="button"
+                              className="icon danger"
+                              onClick={() => removeField(field.id)}
+                              aria-label={`Eliminar ${field.name}`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="field-card-foot">
+                          <span className={`data-badge ${DATA_TYPE_CLASS[field.dataType] || "badge-slate"}`}>
+                            {field.dataType || "Texto"}
+                          </span>
+                          <span className={field.required ? "req-yes" : "req-no"}>
+                            {field.required ? "Requerido" : "Opcional"}
+                          </span>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
                 </div>
               </div>
+
+              {/* Modal inline: editar tipo */}
+              {draftType && (
+                <div className="modal-backdrop" onClick={() => setDraftType(null)}>
+                  <form
+                    className="modal-card"
+                    onSubmit={saveType}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="modal-head">
+                      <strong>{draftType.id ? "Editar tipo" : "Nuevo tipo"}</strong>
+                      <button type="button" className="icon" onClick={() => setDraftType(null)} aria-label="Cerrar">
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <label>
+                      Nombre
+                      <input
+                        value={draftType.name}
+                        onChange={(e) => setDraftType({ ...draftType, name: e.target.value })}
+                        required
+                        maxLength={80}
+                        autoFocus
+                      />
+                    </label>
+                    <label>
+                      Descripción
+                      <input
+                        value={draftType.description}
+                        onChange={(e) => setDraftType({ ...draftType, description: e.target.value })}
+                        maxLength={140}
+                      />
+                    </label>
+                    <div className="modal-actions">
+                      <button type="button" className="ghost" onClick={() => setDraftType(null)}>
+                        Cancelar
+                      </button>
+                      <button type="submit" className="primary">
+                        {draftType.id ? "Guardar tipo" : "Crear tipo"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* Modal inline: editar campo */}
+              {draftField && (
+                <div className="modal-backdrop" onClick={() => setDraftField(null)}>
+                  <form
+                    className="modal-card"
+                    onSubmit={saveField}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="modal-head">
+                      <strong>{draftField.id ? "Editar campo" : "Nuevo campo"}</strong>
+                      <button type="button" className="icon" onClick={() => setDraftField(null)} aria-label="Cerrar">
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <label>
+                      Tipo de documento
+                      <select
+                        value={draftField.documentTypeId}
+                        onChange={(e) => setDraftField({ ...draftField, documentTypeId: e.target.value })}
+                      >
+                        {types.map((type) => (
+                          <option key={type.id} value={type.id}>
+                            {type.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Nombre
+                      <input
+                        value={draftField.name}
+                        onChange={(e) => setDraftField({ ...draftField, name: e.target.value })}
+                        required
+                        maxLength={80}
+                        autoFocus
+                      />
+                    </label>
+                    <label>
+                      Descripción
+                      <input
+                        value={draftField.description}
+                        onChange={(e) => setDraftField({ ...draftField, description: e.target.value })}
+                        maxLength={140}
+                      />
+                    </label>
+                    <div className="modal-row">
+                      <label>
+                        Tipo de dato
+                        <select
+                          value={draftField.dataType || "Texto"}
+                          onChange={(e) => setDraftField({ ...draftField, dataType: e.target.value })}
+                        >
+                          {DATA_TYPES.map((dt) => (
+                            <option key={dt} value={dt}>
+                              {dt}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="check-label">
+                        <input
+                          type="checkbox"
+                          checked={!!draftField.required}
+                          onChange={(e) => setDraftField({ ...draftField, required: e.target.checked })}
+                        />
+                        Obligatorio
+                      </label>
+                    </div>
+                    <div className="modal-actions">
+                      <button type="button" className="ghost" onClick={() => setDraftField(null)}>
+                        Cancelar
+                      </button>
+                      <button type="submit" className="primary">
+                        {draftField.id ? "Guardar campo" : "Crear campo"}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
             </section>
           )}
         </div>
