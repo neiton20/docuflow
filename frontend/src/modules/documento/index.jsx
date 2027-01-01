@@ -171,16 +171,15 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
   useEffect(() => {
     const host = stageRef.current;
     if (!ready || !host) return undefined;
-    function onDblClick(event) {
+    function onContextMenu(event) {
       const mark = event.target.closest?.("mark.field-mark");
       if (mark) {
         event.preventDefault();
-        const rect = mark.getBoundingClientRect();
         setPicker({
           mode: "edit",
           mark,
-          x: Math.min(rect.left, window.innerWidth - 260),
-          y: rect.bottom + 6,
+          x: Math.min(event.clientX, window.innerWidth - 260),
+          y: Math.min(event.clientY + 4, window.innerHeight - 40),
         });
         return;
       }
@@ -188,20 +187,19 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
       if (!sel || sel.isCollapsed || !sel.rangeCount) return;
       const range = sel.getRangeAt(0);
       if (!host.contains(range.commonAncestorContainer)) return;
-      const text = range.toString().trim();
-      if (!text) return;
+      const selected = range.toString().trim();
+      if (!selected) return;
       event.preventDefault();
-      const rect = range.getBoundingClientRect();
       setPicker({
         mode: "assign",
         range: range.cloneRange(),
-        selectedText: text,
-        x: Math.min(rect.left, window.innerWidth - 260),
-        y: rect.bottom + 6,
+        selectedText: selected,
+        x: Math.min(event.clientX, window.innerWidth - 260),
+        y: Math.min(event.clientY + 4, window.innerHeight - 40),
       });
     }
-    host.addEventListener("dblclick", onDblClick);
-    return () => host.removeEventListener("dblclick", onDblClick);
+    host.addEventListener("contextmenu", onContextMenu);
+    return () => host.removeEventListener("contextmenu", onContextMenu);
   }, [ready, openTypeId]);
 
   useEffect(() => {
@@ -355,7 +353,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
           <div className="toolbar-title">
             <strong>{fileName}</strong>
             <span>
-              {openType ? openType.name : "Plantilla"} · selecciona texto y doble clic para asignar campo
+              {openType ? openType.name : "Plantilla"} · selecciona texto y clic derecho para asignar campo
             </span>
           </div>
           <div className="toolbar-actions">
