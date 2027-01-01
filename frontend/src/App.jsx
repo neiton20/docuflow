@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileText, FolderOpen } from "lucide-react";
-import DocumentoModule from "./modules/documento";
+import PlantillasModule from "./modules/plantillas";
 import CatalogoModule from "./modules/catalogo";
 import { loadFields, loadTypes } from "./modules/shared/storage";
 
@@ -9,7 +9,7 @@ import { loadFields, loadTypes } from "./modules/shared/storage";
  * Solo orquesta navegación entre módulos independientes.
  */
 export default function App() {
-  const [module, setModule] = useState("documento");
+  const [module, setModule] = useState("plantillas");
   const [types, setTypes] = useState(loadTypes);
   const [fields, setFields] = useState(loadFields);
   const [pageInfo, setPageInfo] = useState(null);
@@ -23,7 +23,7 @@ export default function App() {
           <span className="mark">W</span>
           <div>
             <strong>DocuFlow</strong>
-            <span>Documentos</span>
+            <span>Plantillas</span>
           </div>
         </div>
         {pageInfo && (
@@ -38,10 +38,10 @@ export default function App() {
           <p className="side-label">Módulos</p>
           <button
             type="button"
-            className={module === "documento" ? "nav active" : "nav"}
-            onClick={() => setModule("documento")}
+            className={module === "plantillas" ? "nav active" : "nav"}
+            onClick={() => setModule("plantillas")}
           >
-            <FileText size={16} /> Documento
+            <FileText size={16} /> Plantillas
           </button>
           <button
             type="button"
@@ -54,11 +54,11 @@ export default function App() {
         </aside>
 
         <div className="workspace">
-          {/* Documento permanece montado (display) para no perder el visor */}
-          <DocumentoModule
+          {/* Plantillas permanece montado para no perder el visor al cambiar de módulo */}
+          <PlantillasModule
             types={types}
             fields={fields}
-            active={module === "documento"}
+            active={module === "plantillas"}
             onPageInfo={onPageInfo}
           />
 
