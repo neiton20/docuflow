@@ -2,10 +2,6 @@
  * Client-side DOCX text replacement.
  * Replaces exact placeholder strings in word/document.xml (and headers/footers)
  * while leaving the rest of the package intact so styles and structure survive.
- *
- * Limitation: text split across multiple <w:t> runs is not always replaced.
- * Works reliably when the selected fragment lives in a single text node or
- * consecutive simple runs of the same paragraph.
  */
 
 import JSZip from "jszip";
@@ -30,7 +26,7 @@ function escapeXml(value) {
 }
 
 function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 function replaceInXml(xml, search, replacement) {
@@ -41,28 +37,29 @@ function replaceInXml(xml, search, replacement) {
   let result = xml;
 
   const fullNode = new RegExp(
-    `(<w:t(?:\\s[^>]*)?>)\\s*${escapeRegExp(safeSearch)}\\s*(</w:t>)`,
+    "(<w:t(?:\\s[^>]*)?>)\\s*" + escapeRegExp(safeSearch) + "\\s*(</w:t>)",
     "g"
   );
-  result = result.replace(fullNode, (_, open, close) => {
+  result = result.replace(fullNode, function (_match, open, close) {
     count += 1;
-    const space =
-      replacement.startsWith(" ") || replacement.endsWith(" ")
-        ? ' xml:space="preserve"'
-        : "";
+    const needsSpace =
+      replacement.startsWith(" ") || replacement.endsWith(" ");
+    const spaceAttr = needsSpace ? ' xml:space="preserve"' : "";
     const openTag = open.includes("xml:space")
       ? open
-      : open.replace(/>$/, `${space}>`);
-    return `${openTag}${safeReplacement}${close}`;
+      : open.replace(/>$/, spaceAttr + ">");
+    return openTag + safeReplacement + close;
   });
 
   if (count > 0) return { xml: result, count };
 
   const partial = new RegExp(
-    `(<w:t(?:\\s[^>]*)?>)([^<]*?)${escapeRegExp(safeSearch)}([^<]*?)(</w:t>)`,
+    "(<w:t(?:\\s[^>]*)?>)([^<]*?)" +
+      escapeRegExp(safeSearch) +
+      "([^<]*?)(</w:t>)",
     "g"
   );
-  result = result.replace(partial, (match, open, before, after, close) => {
+  result = result.replace(partial, function (_match, open, before, after, close) {
     count += 1;
     const text = before + safeReplacement + after;
     const needsSpace = text.startsWith(" ") || text.endsWith(" ");
@@ -70,7 +67,7 @@ function replaceInXml(xml, search, replacement) {
       needsSpace && !open.includes("xml:space")
         ? open.replace(/>$/, ' xml:space="preserve">')
         : open;
-    return `${openTag}${text}${close}`;
+    return openTag + text + close;
   });
 
   return { xml: result, count };
@@ -91,16 +88,17 @@ export async function fillDocx(buffer, replacements) {
     const file = zip.file(part);
     if (!file) continue;
     let xml = await file.async("string");
-    for (const { selectedText, value } of unique) {
-      const { xml: next } = replaceInXml(xml, selectedText, value ?? "");
-      xml = next;
+    for (const item of unique) {
+      const next = replaceInXml(xml, item.selectedText, item.value == null ? "" : item.value);
+      xml = next.xml;
     }
     zip.file(part, xml);
   }
 
   return zip.generateAsync({
     type: "blob",
-    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   });
 }
 
