@@ -162,7 +162,8 @@ export default function ImportScreen({
             onDrop={(e) => {
               e.preventDefault();
               setDragOver(false);
-              if (importTypeId) onAddFiles(e.dataTransfer.files);
+              const dropped = [...(e.dataTransfer.files || [])];
+              if (importTypeId && dropped.length) onAddFiles(dropped);
             }}
             onClick={() => {
               if (importTypeId) onRequestMulti();

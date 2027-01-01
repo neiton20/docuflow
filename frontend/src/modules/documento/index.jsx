@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { savePack } from "../shared/storage";
 import {
   colorForField,
@@ -114,21 +115,24 @@ export default function DocumentoModule({ types, fields, active, onPageInfo, onP
 
   async function showDoc(doc) {
     if (!doc) return;
-    setBusy(true);
-    setError("");
-    setReady(false);
-    setPage(1);
-    setPicker(null);
-    setActiveDocId(doc.id);
+    flushSync(() => {
+      setBusy(true);
+      setError("");
+      setReady(true);
+      setPage(1);
+      setPicker(null);
+      setActiveDocId(doc.id);
+    });
     await new Promise((r) => requestAnimationFrame(r));
+    const host = stageRef.current;
+    if (!host) {
+      setError("No se pudo preparar el visor del documento.");
+      setBusy(false);
+      return;
+    }
     try {
-      const ok = await renderBuffer(stageRef.current, doc.buffer, setPageCount);
-      if (ok) {
-        if (doc.mappings?.length && stageRef.current) {
-          applyMappingsToDom(stageRef.current, doc.mappings);
-        }
-        setReady(true);
-      }
+      await renderBuffer(host, doc.buffer, setPageCount);
+      if (doc.mappings?.length) applyMappingsToDom(host, doc.mappings);
     } catch (err) {
       setError(
         err?.message ? "No se pudo abrir este Word: " + err.message : "No se pudo abrir este Word."
@@ -407,9 +411,9 @@ export default function DocumentoModule({ types, fields, active, onPageInfo, onP
         multiple
         hidden
         onChange={(e) => {
-          const files = e.target.files;
+          const picked = [...(e.target.files || [])];
           e.target.value = "";
-          if (files?.length) addFiles(files);
+          if (picked.length) addFiles(picked);
         }}
       />
     </div>
