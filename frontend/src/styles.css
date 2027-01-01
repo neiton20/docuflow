@@ -169,3 +169,42 @@ h1 { margin: 0 0 8px; font-size: 28px; letter-spacing: -0.03em; }
   .fields-layout { grid-template-columns: 1fr; }
   .toolbar { align-items: flex-start; flex-direction: column; }
 }
+
+.page-pill {
+  margin-left: auto;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.kicker { margin: 0 0 8px; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; color: #1d4ed8; }
+.type-pick { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 220px; }
+.type-pick select, .editor select { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: white; color: var(--ink); }
+.type-grid { display: grid; gap: 8px; margin: 16px 0; }
+.type-card, .type-main { text-align: left; border: 1px solid var(--line); background: white; border-radius: 12px; }
+.type-card { padding: 12px; cursor: pointer; }
+.type-card strong, .type-card span, .type-main strong, .type-main span, .type-main em { display: block; }
+.type-card span, .type-main span, .type-main em { color: var(--muted); font-size: 13px; font-style: normal; }
+.type-card.selected, .type-row.selected { border-color: #93c5fd; background: #f8fbff; }
+.stage section.docx { position: relative; }
+.page-badge {
+  position: absolute;
+  left: 0; right: 0; bottom: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: #44403c;
+  pointer-events: none;
+}
+.catalog { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.catalog-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; padding: 16px; }
+.type-column, .field-column { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; }
+.type-row { display: flex; gap: 8px; align-items: stretch; border: 1px solid var(--line); border-radius: 12px; background: white; padding: 8px; }
+.type-main { border: 0; background: transparent; flex: 1; padding: 4px; cursor: pointer; }
+.column-title { margin: 0; font-weight: 650; }
+.editor select { width: 100%; }
+@media (max-width: 960px) {
+  .catalog-body { grid-template-columns: 1fr; }
+  .toolbar { flex-wrap: wrap; }
+}
