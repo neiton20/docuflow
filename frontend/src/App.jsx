@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { FileText, FolderOpen } from "lucide-react";
-import PlantillasModule from "./modules/plantillas";
+import DocumentoModule from "./modules/documento";
 import CatalogoModule from "./modules/catalogo";
 import { loadFields, loadTypes } from "./modules/shared/storage";
 
@@ -54,8 +54,7 @@ export default function App() {
         </aside>
 
         <div className="workspace">
-          {/* Plantillas permanece montado para no perder el visor al cambiar de módulo */}
-          <PlantillasModule
+          <DocumentoModule
             types={types}
             fields={fields}
             active={module === "plantillas"}
