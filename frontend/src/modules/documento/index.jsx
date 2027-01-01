@@ -4,6 +4,22 @@ import { ChevronLeft, ChevronRight, FileText, Search, Upload, X } from "lucide-r
 
 const TYPES_PER_PAGE = 4;
 
+const MARK_COLORS = [
+  { bg: "rgba(99, 102, 241, 0.22)", border: "rgba(99, 102, 241, 0.55)" },
+  { bg: "rgba(16, 185, 129, 0.22)", border: "rgba(16, 185, 129, 0.55)" },
+  { bg: "rgba(245, 158, 11, 0.25)", border: "rgba(245, 158, 11, 0.55)" },
+  { bg: "rgba(236, 72, 153, 0.20)", border: "rgba(236, 72, 153, 0.50)" },
+  { bg: "rgba(14, 165, 233, 0.22)", border: "rgba(14, 165, 233, 0.55)" },
+  { bg: "rgba(168, 85, 247, 0.22)", border: "rgba(168, 85, 247, 0.55)" },
+];
+
+function colorForField(fieldId) {
+  let hash = 0;
+  const s = String(fieldId || "");
+  for (let i = 0; i < s.length; i += 1) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
+  return MARK_COLORS[hash % MARK_COLORS.length];
+}
+
 function repairTables(root) {
   root.querySelectorAll("table").forEach((table) => {
     const rows = [...table.rows];
@@ -63,7 +79,34 @@ function numberPages(root) {
   return pages.length;
 }
 
-/** Módulo independiente: Documento — importar y visualizar Word. */
+function wrapRangeWithMark(range, fieldId, fieldName) {
+  const mark = document.createElement("mark");
+  mark.className = "field-mark";
+  mark.dataset.fieldId = fieldId;
+  mark.dataset.fieldName = fieldName;
+  mark.title = fieldName;
+  const color = colorForField(fieldId);
+  mark.style.background = color.bg;
+  mark.style.boxShadow = `inset 0 -2px 0 ${color.border}`;
+  try {
+    range.surroundContents(mark);
+  } catch {
+    const frag = range.extractContents();
+    mark.appendChild(frag);
+    range.insertNode(mark);
+  }
+  return mark;
+}
+
+function unwrapMark(mark) {
+  const parent = mark.parentNode;
+  if (!parent) return;
+  while (mark.firstChild) parent.insertBefore(mark.firstChild, mark);
+  parent.removeChild(mark);
+  parent.normalize?.();
+}
+
+/** Módulo Plantillas — importar Word y mapear campos sobre el texto. */
 export default function DocumentoModule({ types, fields, active, onPageInfo }) {
   const inputRef = useRef(null);
   const stageRef = useRef(null);
@@ -82,9 +125,11 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
   const [typePage, setTypePage] = useState(0);
   const [typeSearch, setTypeSearch] = useState("");
   const [showTypeSearch, setShowTypeSearch] = useState(false);
+  const [picker, setPicker] = useState(null);
 
   const importType = types.find((t) => t.id === importTypeId);
   const openType = types.find((t) => t.id === openTypeId);
+  const typeFields = fields.filter((f) => f.documentTypeId === openTypeId);
 
   const filteredTypes = typeSearch
     ? types.filter(
@@ -122,6 +167,59 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     onScroll();
     return () => scroller.removeEventListener("scroll", onScroll);
   }, [ready, pageCount, active]);
+
+  useEffect(() => {
+    const host = stageRef.current;
+    if (!ready || !host) return undefined;
+    function onDblClick(event) {
+      const mark = event.target.closest?.("mark.field-mark");
+      if (mark) {
+        event.preventDefault();
+        const rect = mark.getBoundingClientRect();
+        setPicker({
+          mode: "edit",
+          mark,
+          x: Math.min(rect.left, window.innerWidth - 260),
+          y: rect.bottom + 6,
+        });
+        return;
+      }
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return;
+      const range = sel.getRangeAt(0);
+      if (!host.contains(range.commonAncestorContainer)) return;
+      const text = range.toString().trim();
+      if (!text) return;
+      event.preventDefault();
+      const rect = range.getBoundingClientRect();
+      setPicker({
+        mode: "assign",
+        range: range.cloneRange(),
+        selectedText: text,
+        x: Math.min(rect.left, window.innerWidth - 260),
+        y: rect.bottom + 6,
+      });
+    }
+    host.addEventListener("dblclick", onDblClick);
+    return () => host.removeEventListener("dblclick", onDblClick);
+  }, [ready, openTypeId]);
+
+  useEffect(() => {
+    if (!picker) return undefined;
+    function onKey(e) {
+      if (e.key === "Escape") setPicker(null);
+    }
+    function onDown(e) {
+      if (e.target.closest?.(".field-picker")) return;
+      setPicker(null);
+    }
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+    };
+  }, [picker]);
 
   async function renderBuffer(buffer) {
     const host = stageRef.current;
@@ -162,6 +260,7 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     setFileName(name);
     setOpenTypeId(importTypeId);
     setPage(1);
+    setPicker(null);
     bufferRef.current = buffer;
     await new Promise((resolve) => requestAnimationFrame(resolve));
     const ok = await renderBuffer(buffer);
@@ -181,7 +280,9 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
       if (!cancelled && ok) setReady(true);
       if (!cancelled) setBusy(false);
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [active]);
 
   function requestImport() {
@@ -213,8 +314,36 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
     setPage(1);
     setPageCount(0);
     setOpenTypeId("");
+    setPicker(null);
     bufferRef.current = null;
     if (stageRef.current) stageRef.current.innerHTML = "";
+  }
+
+  function assignField(field) {
+    if (!picker) return;
+    if (picker.mode === "assign" && picker.range) {
+      try {
+        wrapRangeWithMark(picker.range, field.id, field.name);
+      } catch {
+        /* selection may have become invalid */
+      }
+      window.getSelection()?.removeAllRanges();
+    } else if (picker.mode === "edit" && picker.mark) {
+      picker.mark.dataset.fieldId = field.id;
+      picker.mark.dataset.fieldName = field.name;
+      picker.mark.title = field.name;
+      const color = colorForField(field.id);
+      picker.mark.style.background = color.bg;
+      picker.mark.style.boxShadow = `inset 0 -2px 0 ${color.border}`;
+    }
+    setPicker(null);
+  }
+
+  function removeMark() {
+    if (picker?.mode === "edit" && picker.mark) {
+      unwrapMark(picker.mark);
+    }
+    setPicker(null);
   }
 
   const fieldCount = (typeId) => fields.filter((f) => f.documentTypeId === typeId).length;
@@ -225,11 +354,15 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
         <div className="toolbar">
           <div className="toolbar-title">
             <strong>{fileName}</strong>
-            <span>{openType ? openType.name : "Documento importado"}</span>
+            <span>
+              {openType ? openType.name : "Plantilla"} · selecciona texto y doble clic para asignar campo
+            </span>
           </div>
           <div className="toolbar-actions">
             <button type="button" className="ghost" onClick={resetDocument}>Cerrar</button>
-            <button type="button" className="primary" onClick={requestImport} disabled={busy || !importTypeId}>Importar otro</button>
+            <button type="button" className="primary" onClick={requestImport} disabled={busy || !importTypeId}>
+              Importar otro
+            </button>
           </div>
         </div>
       )}
@@ -238,8 +371,8 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
         <div className="import-layout">
           <div className="import-main">
             <div className="import-heading">
-              <h1>Importar documento</h1>
-              <p>Selecciona el tipo de documento y carga un archivo de Word para asociarlo a su estructura.</p>
+              <h1>Importar plantilla</h1>
+              <p>Selecciona el tipo de documento y carga un archivo de Word para mapear sus campos.</p>
             </div>
 
             <section className="import-step">
@@ -250,7 +383,13 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
                 </div>
                 <div className="step-tools">
                   <span className="step-hint">Obligatorio</span>
-                  <button type="button" className={`icon ${showTypeSearch ? "active-icon" : ""}`} onClick={() => setShowTypeSearch((v) => !v)} aria-label="Buscar tipo" title="Filtrar tipos">
+                  <button
+                    type="button"
+                    className={`icon ${showTypeSearch ? "active-icon" : ""}`}
+                    onClick={() => setShowTypeSearch((v) => !v)}
+                    aria-label="Buscar tipo"
+                    title="Filtrar tipos"
+                  >
                     <Search size={15} />
                   </button>
                   {filteredTypes.length > TYPES_PER_PAGE && (
@@ -269,7 +408,13 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
               {showTypeSearch && (
                 <div className="type-search-bar">
                   <Search size={14} className="type-search-icon" />
-                  <input type="text" value={typeSearch} onChange={(e) => { setTypeSearch(e.target.value); setTypePage(0); }} placeholder="Filtrar tipos…" autoFocus />
+                  <input
+                    type="text"
+                    value={typeSearch}
+                    onChange={(e) => { setTypeSearch(e.target.value); setTypePage(0); }}
+                    placeholder="Filtrar tipos…"
+                    autoFocus
+                  />
                   {typeSearch && (
                     <button type="button" className="icon" onClick={() => { setTypeSearch(""); setTypePage(0); }} aria-label="Limpiar">
                       <X size={14} />
@@ -284,7 +429,12 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
                   const count = fieldCount(type.id);
                   const activeCard = importTypeId === type.id;
                   return (
-                    <button key={type.id} type="button" className={`import-type-card ${activeCard ? "active" : ""}`} onClick={() => { setImportTypeId(type.id); setError(""); }}>
+                    <button
+                      key={type.id}
+                      type="button"
+                      className={`import-type-card ${activeCard ? "active" : ""}`}
+                      onClick={() => { setImportTypeId(type.id); setError(""); }}
+                    >
                       <strong>{type.name}</strong>
                       <span>{count} {count === 1 ? "campo" : "campos"}</span>
                     </button>
@@ -305,7 +455,12 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
                 className={`import-drop ${dragOver ? "over" : ""} ${!importTypeId ? "disabled" : ""}`}
                 onDragOver={(event) => { if (!importTypeId) return; event.preventDefault(); setDragOver(true); }}
                 onDragLeave={() => setDragOver(false)}
-                onDrop={(event) => { event.preventDefault(); setDragOver(false); if (!importTypeId) return; openFile(event.dataTransfer.files?.[0]); }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setDragOver(false);
+                  if (!importTypeId) return;
+                  openFile(event.dataTransfer.files?.[0]);
+                }}
                 onClick={() => { if (importTypeId) requestImport(); }}
                 role="button"
                 tabIndex={0}
@@ -313,9 +468,16 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
                 <div className="import-drop-icon"><FileText size={28} /></div>
                 <p className="import-drop-title">Arrastra tu archivo <strong>.docx</strong> aquí</p>
                 <p className="import-drop-sub">
-                  {importType ? `o haz clic para examinar tu equipo. Se importará como ${importType.name}.` : "Primero elige un tipo de documento arriba."}
+                  {importType
+                    ? `o haz clic para examinar tu equipo. Se importará como ${importType.name}.`
+                    : "Primero elige un tipo de documento arriba."}
                 </p>
-                <button type="button" className="primary" disabled={busy || !importTypeId} onClick={(e) => { e.stopPropagation(); requestImport(); }}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy || !importTypeId}
+                  onClick={(e) => { e.stopPropagation(); requestImport(); }}
+                >
                   <Upload size={15} />
                   {busy ? "Abriendo…" : importType ? `Importar como ${importType.name}` : "Selecciona un tipo"}
                 </button>
@@ -326,12 +488,66 @@ export default function DocumentoModule({ types, fields, active, onPageInfo }) {
         </div>
       )}
 
-      <section ref={scrollerRef} className={`stage-wrap ${ready ? "visible" : ""}`} style={ready ? undefined : { display: "none" }}>
-        {busy && ready && <p className="status">Abriendo el documento…</p>}
+      <section
+        ref={scrollerRef}
+        className={`stage-wrap ${ready ? "visible" : ""}`}
+        style={ready ? undefined : { display: "none" }}
+      >
+        {busy && ready && <p className="status">Abriendo la plantilla…</p>}
         <div ref={stageRef} className="stage" />
       </section>
 
-      <input ref={inputRef} type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ""; openFile(file); }} />
+      {picker && (
+        <div className="field-picker" style={{ left: picker.x, top: picker.y }} role="dialog" aria-label="Asignar campo">
+          <div className="field-picker-head">
+            <strong>{picker.mode === "edit" ? "Cambiar campo" : "Asignar campo"}</strong>
+            <button type="button" className="icon" onClick={() => setPicker(null)} aria-label="Cerrar">
+              <X size={14} />
+            </button>
+          </div>
+          {picker.mode === "assign" && picker.selectedText && (
+            <p className="field-picker-snippet">
+              «{picker.selectedText.slice(0, 80)}{picker.selectedText.length > 80 ? "…" : ""}»
+            </p>
+          )}
+          {typeFields.length === 0 ? (
+            <p className="field-picker-empty">No hay campos en este tipo. Crea alguno en Campos y documentos.</p>
+          ) : (
+            <ul className="field-picker-list">
+              {typeFields.map((field) => {
+                const current = picker.mode === "edit" && picker.mark?.dataset.fieldId === field.id;
+                const color = colorForField(field.id);
+                return (
+                  <li key={field.id}>
+                    <button type="button" className={`field-picker-item ${current ? "current" : ""}`} onClick={() => assignField(field)}>
+                      <span className="field-swatch" style={{ background: color.bg, borderColor: color.border }} />
+                      <span className="field-picker-name">{field.name}</span>
+                      {field.required && <span className="field-picker-req">req</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {picker.mode === "edit" && (
+            <button type="button" className="field-picker-remove" onClick={removeMark}>
+              Quitar sombreado
+            </button>
+          )}
+        </div>
+      )}
+
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          openFile(file);
+        }}
+      />
     </div>
   );
 }
