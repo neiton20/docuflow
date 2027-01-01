@@ -86,7 +86,7 @@ def test_upload_create_field_and_generate_docx():
     )
     assert generated.status_code == 201, generated.text
 
-    downloaded = client.get(generated.json()["download_url"], headers=auth(token))
+    downloaded = client.get(f"/api{generated.json()['download_url']}", headers=auth(token))
     assert downloaded.status_code == 200
     output_document = Document(BytesIO(downloaded.content))
     output_text = "\n".join(paragraph.text for paragraph in output_document.paragraphs)
